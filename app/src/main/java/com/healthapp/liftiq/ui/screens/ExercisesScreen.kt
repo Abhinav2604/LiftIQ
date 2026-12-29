@@ -108,14 +108,16 @@ fun ExercisesScreen(
 
     val groupedExercises = remember(filteredExercises, selectedMuscleFilter) {
         if (selectedMuscleFilter == null) {
+            val byGroup = filteredExercises.groupBy { it.muscleGroup }
             MuscleGroup.entries.mapNotNull { group ->
-                val list = filteredExercises.filter { it.muscleGroup == group }
-                if (list.isEmpty()) null else group to list
+                val list = byGroup[group]
+                if (list.isNullOrEmpty()) null else group to list
             }
         } else {
             emptyList()
         }
     }
+    val expandedHowToSet = remember(expandedHowToIds) { expandedHowToIds.toSet() }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -282,7 +284,7 @@ fun ExercisesScreen(
                 }
             } else {
                 val toggleHowTo: (String) -> Unit = { exerciseId ->
-                    expandedHowToIds = if (exerciseId in expandedHowToIds) {
+                    expandedHowToIds = if (exerciseId in expandedHowToSet) {
                         expandedHowToIds - exerciseId
                     } else {
                         expandedHowToIds + exerciseId
@@ -305,8 +307,8 @@ fun ExercisesScreen(
                                 ExerciseLibraryCard(
                                     exercise = exercise,
                                     isSelected = exercise.id == uiState.selectedExerciseId,
-                                    loggedCount = uiState.loggedSetCount(exercise.id),
-                                    isHowToExpanded = exercise.id in expandedHowToIds,
+                                    loggedCount = uiState.exerciseSetCounts[exercise.id] ?: 0,
+                                    isHowToExpanded = exercise.id in expandedHowToSet,
                                     onToggleHowTo = { toggleHowTo(exercise.id) },
                                     onClick = { onSelectExerciseAndTrain(exercise.id) }
                                 )
@@ -317,8 +319,8 @@ fun ExercisesScreen(
                             ExerciseLibraryCard(
                                 exercise = exercise,
                                 isSelected = exercise.id == uiState.selectedExerciseId,
-                                loggedCount = uiState.loggedSetCount(exercise.id),
-                                isHowToExpanded = exercise.id in expandedHowToIds,
+                                loggedCount = uiState.exerciseSetCounts[exercise.id] ?: 0,
+                                isHowToExpanded = exercise.id in expandedHowToSet,
                                 onToggleHowTo = { toggleHowTo(exercise.id) },
                                 onClick = { onSelectExerciseAndTrain(exercise.id) }
                             )

@@ -1,26 +1,32 @@
 package com.healthapp.liftiq.ui.components
 
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+private val shortDateFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+private val timeFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
 
 fun formatWeightKg(value: Double): String {
-    val tenths = (value * 10.0).roundToInt()
-    return if (tenths % 10 == 0) {
-        "${tenths / 10}"
+    if (!value.isFinite()) return "—"
+    val tenths = (value * 10.0).roundToLong()
+    return if (tenths % 10L == 0L) {
+        "${tenths / 10L}"
     } else {
-        val whole = tenths / 10
-        val frac = abs(tenths % 10)
+        val whole = tenths / 10L
+        val frac = abs(tenths % 10L)
         "$whole.$frac"
     }
 }
 
 fun formatOneDecimal(value: Double): String {
-    val tenths = (value * 10.0).roundToInt()
-    val whole = tenths / 10
-    val frac = abs(tenths % 10)
+    if (!value.isFinite()) return "—"
+    val tenths = (value * 10.0).roundToLong()
+    val whole = tenths / 10L
+    val frac = abs(tenths % 10L)
     return "$whole.$frac"
 }
 
@@ -44,13 +50,11 @@ fun formatElapsedTime(elapsedMillis: Long): String {
 }
 
 fun formatShortDate(epochMs: Long): String {
-    val formatter = SimpleDateFormat("MMM d", Locale.US)
-    return formatter.format(Date(epochMs))
+    return shortDateFormatter.format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
 }
 
 fun formatRelativeTime(epochMs: Long): String {
-    val formatter = SimpleDateFormat("h:mm a", Locale.US)
-    return formatter.format(Date(epochMs))
+    return timeFormatter.format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
 }
 
 fun formatBytesMb(bytes: Long): String {

@@ -23,7 +23,8 @@ sealed interface CoachDownloadProgress {
 data class CoachResult(
     val text: String,
     val generatedOnDevice: Boolean,
-    val statusMessage: String? = null
+    val statusMessage: String? = null,
+    val modelStatus: CoachModelStatus? = null
 )
 
 interface OnDeviceCoachService {

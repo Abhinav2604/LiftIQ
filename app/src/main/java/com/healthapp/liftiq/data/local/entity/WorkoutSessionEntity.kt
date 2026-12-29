@@ -1,10 +1,16 @@
 package com.healthapp.liftiq.data.local.entity
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.healthapp.liftiq.domain.model.WorkoutSession
 
-@Entity(tableName = "workout_sessions")
+@Entity(
+    tableName = "workout_sessions",
+    indices = [
+        Index(value = ["endedAtEpochMs", "startedAtEpochMs"])
+    ]
+)
 data class WorkoutSessionEntity(
     @PrimaryKey val id: String,
     val title: String,

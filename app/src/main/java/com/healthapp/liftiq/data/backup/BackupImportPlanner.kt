@@ -6,6 +6,7 @@ import com.healthapp.liftiq.data.local.entity.RoutineEntity
 import com.healthapp.liftiq.data.local.entity.RoutineExerciseEntity
 import com.healthapp.liftiq.data.local.entity.WorkoutSessionEntity
 import com.healthapp.liftiq.data.local.entity.WorkoutSetEntity
+import com.healthapp.liftiq.domain.catalog.StarterExercises
 
 data class LocalDatabaseSnapshot(
     val exercises: List<ExerciseEntity>,
@@ -83,11 +84,16 @@ object BackupImportPlanner {
             .values
             .toList()
 
-        // Keep local catalog rows when a non-custom exercise already exists locally;
-        // insert unknown non-custom IDs and always upsert custom exercises.
+        // Never allow imported backups to overwrite built-in starter exercises (preserving isCustom = false).
+        // Any imported exercise with an ID outside the starter catalog is forced to isCustom = true.
+        val starterIds = StarterExercises.all.mapTo(mutableSetOf()) { it.id }
         val remainingExercisesById = remainingExercises.associateBy { it.id }
-        val exercisesToUpsert = fileExercises.filter { fileExercise ->
-            fileExercise.isCustom || !remainingExercisesById.containsKey(fileExercise.id)
+        val exercisesToUpsert = fileExercises.mapNotNull { fileExercise ->
+            if (fileExercise.id in starterIds) {
+                null
+            } else {
+                fileExercise.copy(isCustom = true)
+            }
         }
         val knownExerciseIds = remainingExercisesById.keys + exercisesToUpsert.map { it.id }
 
@@ -169,7 +175,7 @@ object BackupImportPlanner {
         }
 
         val counts = BackupCounts(
-            customExercises = fileExercises.count { it.isCustom },
+            customExercises = exercisesToUpsert.size,
             routines = fileRoutines.size,
             sessions = fileSessionsById.size,
             sets = setsToUpsert.size,

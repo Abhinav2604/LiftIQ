@@ -18,5 +18,6 @@ local.properties
 .kotlin/
 
 # Signing keys / secrets
+keystore.properties
 *.jks
 *.keystore

@@ -19,6 +19,9 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 enum class HealthSdkStatus {
     AVAILABLE,
@@ -26,12 +29,62 @@ enum class HealthSdkStatus {
     UNAVAILABLE
 }
 
+data class HealthSyncSnapshot(
+    val sdkStatus: HealthSdkStatus,
+    val grantedPermissions: Set<String>,
+    val canWriteExercise: Boolean,
+    val canReadRecovery: Boolean,
+    val metrics: RecoveryMetrics?
+)
+
 interface HealthDataSource {
     fun getSdkStatus(): HealthSdkStatus
     fun requiredPermissions(): Set<String>
     suspend fun getGrantedPermissions(): Set<String>
     suspend fun fetchRecoveryMetrics(nowEpochMs: Long = System.currentTimeMillis()): RecoveryMetrics
+    suspend fun fetchRecoveryMetrics(
+        nowEpochMs: Long,
+        grantedPermissions: Set<String>
+    ): RecoveryMetrics = fetchRecoveryMetrics(nowEpochMs)
     suspend fun writeWorkoutSession(session: WorkoutSession): Boolean
+
+    fun canWriteExercise(grantedPermissions: Set<String>): Boolean = false
+    fun canReadRecovery(grantedPermissions: Set<String>): Boolean = false
+
+    suspend fun readSnapshot(
+        includeMetrics: Boolean,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): HealthSyncSnapshot {
+        val status = getSdkStatus()
+        if (status != HealthSdkStatus.AVAILABLE) {
+            return HealthSyncSnapshot(
+                sdkStatus = status,
+                grantedPermissions = emptySet(),
+                canWriteExercise = false,
+                canReadRecovery = false,
+                metrics = if (includeMetrics) {
+                    RecoveryMetrics(fetchedAtEpochMs = nowEpochMs, source = RecoverySource.NONE)
+                } else {
+                    null
+                }
+            )
+        }
+        val granted = getGrantedPermissions()
+        val canWrite = canWriteExercise(granted)
+        val canRead = canReadRecovery(granted)
+        val metrics = if (includeMetrics) {
+            fetchRecoveryMetrics(nowEpochMs, granted)
+        } else {
+            null
+        }
+        return HealthSyncSnapshot(
+            sdkStatus = status,
+            grantedPermissions = granted,
+            canWriteExercise = canWrite,
+            canReadRecovery = canRead,
+            metrics = metrics
+        )
+    }
 }
 
 class AndroidHealthConnectDataSource(
@@ -43,7 +96,6 @@ class AndroidHealthConnectDataSource(
     private val weightReadPermission = HealthPermission.getReadPermission(WeightRecord::class)
     private val sleepReadPermission = HealthPermission.getReadPermission(SleepSessionRecord::class)
     private val rhrReadPermission = HealthPermission.getReadPermission(RestingHeartRateRecord::class)
-    private val exerciseReadPermission = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
     private val exerciseWritePermission = HealthPermission.getWritePermission(ExerciseSessionRecord::class)
 
     override fun getSdkStatus(): HealthSdkStatus {
@@ -53,7 +105,7 @@ class AndroidHealthConnectDataSource(
                 HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> HealthSdkStatus.UPDATE_REQUIRED
                 else -> HealthSdkStatus.UNAVAILABLE
             }
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             HealthSdkStatus.UNAVAILABLE
         }
     }
@@ -63,54 +115,119 @@ class AndroidHealthConnectDataSource(
             weightReadPermission,
             sleepReadPermission,
             rhrReadPermission,
-            exerciseReadPermission,
             exerciseWritePermission
         )
     }
 
+    override fun canWriteExercise(grantedPermissions: Set<String>): Boolean {
+        return exerciseWritePermission in grantedPermissions
+    }
+
+    override fun canReadRecovery(grantedPermissions: Set<String>): Boolean {
+        return weightReadPermission in grantedPermissions ||
+            sleepReadPermission in grantedPermissions ||
+            rhrReadPermission in grantedPermissions
+    }
+
     override suspend fun getGrantedPermissions(): Set<String> {
-        val client = getClientOrNull() ?: return emptySet()
-        return try {
-            client.permissionController.getGrantedPermissions()
-        } catch (_: Throwable) {
-            emptySet()
+        val (_, client) = getStatusAndClient()
+        if (client == null) return emptySet()
+        return readGrantedPermissions(client)
+    }
+
+    override suspend fun readSnapshot(
+        includeMetrics: Boolean,
+        nowEpochMs: Long
+    ): HealthSyncSnapshot {
+        val (status, client) = getStatusAndClient()
+        if (status != HealthSdkStatus.AVAILABLE || client == null) {
+            return HealthSyncSnapshot(
+                sdkStatus = status,
+                grantedPermissions = emptySet(),
+                canWriteExercise = false,
+                canReadRecovery = false,
+                metrics = if (includeMetrics) {
+                    RecoveryMetrics(fetchedAtEpochMs = nowEpochMs, source = RecoverySource.NONE)
+                } else {
+                    null
+                }
+            )
         }
+
+        val granted = readGrantedPermissions(client)
+        val metrics = if (includeMetrics) {
+            fetchRecoveryMetricsWithClient(client, granted, nowEpochMs)
+        } else {
+            null
+        }
+        return HealthSyncSnapshot(
+            sdkStatus = status,
+            grantedPermissions = granted,
+            canWriteExercise = canWriteExercise(granted),
+            canReadRecovery = canReadRecovery(granted),
+            metrics = metrics
+        )
     }
 
     override suspend fun fetchRecoveryMetrics(nowEpochMs: Long): RecoveryMetrics {
-        val client = getClientOrNull() ?: return RecoveryMetrics(
-            fetchedAtEpochMs = nowEpochMs,
-            source = RecoverySource.NONE
-        )
-
-        val granted = try {
-            client.permissionController.getGrantedPermissions()
-        } catch (_: Throwable) {
+        val (_, client) = getStatusAndClient()
+        if (client == null) {
             return RecoveryMetrics(
                 fetchedAtEpochMs = nowEpochMs,
                 source = RecoverySource.NONE
             )
         }
+        val granted = readGrantedPermissions(client)
+        return fetchRecoveryMetricsWithClient(client, granted, nowEpochMs)
+    }
 
+    override suspend fun fetchRecoveryMetrics(
+        nowEpochMs: Long,
+        grantedPermissions: Set<String>
+    ): RecoveryMetrics {
+        val (_, client) = getStatusAndClient()
+        if (client == null) {
+            return RecoveryMetrics(
+                fetchedAtEpochMs = nowEpochMs,
+                source = RecoverySource.NONE
+            )
+        }
+        return fetchRecoveryMetricsWithClient(client, grantedPermissions, nowEpochMs)
+    }
+
+    private suspend fun fetchRecoveryMetricsWithClient(
+        client: HealthConnectClient,
+        granted: Set<String>,
+        nowEpochMs: Long
+    ): RecoveryMetrics {
         val now = Instant.ofEpochMilli(nowEpochMs)
 
-        val latestWeightKg = if (weightReadPermission in granted) {
-            readLatestWeightKg(client, now)
-        } else {
-            null
+        val (latestWeightKg, sleepHours, rhrStats) = coroutineScope {
+            val weightDeferred = async {
+                if (weightReadPermission in granted) {
+                    readLatestWeightKg(client, now)
+                } else {
+                    null
+                }
+            }
+            val sleepDeferred = async {
+                if (sleepReadPermission in granted) {
+                    readTotalSleepHours(client, now)
+                } else {
+                    null
+                }
+            }
+            val rhrDeferred = async {
+                if (rhrReadPermission in granted) {
+                    readRestingHeartRateStats(client, now)
+                } else {
+                    null to null
+                }
+            }
+            Triple(weightDeferred.await(), sleepDeferred.await(), rhrDeferred.await())
         }
 
-        val sleepHours = if (sleepReadPermission in granted) {
-            readTotalSleepHours(client, now)
-        } else {
-            null
-        }
-
-        val (latestRhrBpm, baselineRhrBpm) = if (rhrReadPermission in granted) {
-            readRestingHeartRateStats(client, now)
-        } else {
-            null to null
-        }
+        val (latestRhrBpm, baselineRhrBpm) = rhrStats
 
         val hasAnyMetric = latestWeightKg != null ||
             sleepHours != null ||
@@ -128,7 +245,8 @@ class AndroidHealthConnectDataSource(
     }
 
     override suspend fun writeWorkoutSession(session: WorkoutSession): Boolean {
-        val client = getClientOrNull() ?: return false
+        val (_, client) = getStatusAndClient()
+        if (client == null) return false
         return try {
             val granted = client.permissionController.getGrantedPermissions()
             if (exerciseWritePermission !in granted) {
@@ -145,33 +263,54 @@ class AndroidHealthConnectDataSource(
             val endInstant = Instant.ofEpochMilli(safeEndMs)
             val zoneId = ZoneId.systemDefault()
 
+            val sanitizedTitle = sanitizeTextField(session.title, MAX_TITLE_LENGTH)
+                .ifBlank { "LiftIQ Workout" }
+            val sanitizedClientRecordId = sanitizeTextField(session.id, MAX_CLIENT_RECORD_ID_LENGTH)
+            val metadata = if (sanitizedClientRecordId.isNotBlank()) {
+                Metadata.manualEntry(clientRecordId = sanitizedClientRecordId)
+            } else {
+                Metadata.manualEntry()
+            }
+
             val record = ExerciseSessionRecord(
                 startTime = startInstant,
                 startZoneOffset = zoneId.rules.getOffset(startInstant),
                 endTime = endInstant,
                 endZoneOffset = zoneId.rules.getOffset(endInstant),
-                metadata = Metadata.manualEntry(
-                    clientRecordId = session.id
-                ),
+                metadata = metadata,
                 exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING,
-                title = session.title.ifBlank { "LiftIQ Workout" }
+                title = sanitizedTitle
             )
 
             client.insertRecords(listOf(record))
             true
-        } catch (_: Throwable) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             false
         }
     }
 
-    private fun getClientOrNull(): HealthConnectClient? {
-        if (getSdkStatus() != HealthSdkStatus.AVAILABLE) {
-            return null
+    private fun getStatusAndClient(): Pair<HealthSdkStatus, HealthConnectClient?> {
+        val status = getSdkStatus()
+        if (status != HealthSdkStatus.AVAILABLE) {
+            return status to null
         }
-        return try {
+        val client = try {
             HealthConnectClient.getOrCreate(appContext)
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             null
+        }
+        return status to client
+    }
+
+    private suspend fun readGrantedPermissions(client: HealthConnectClient): Set<String> {
+        return try {
+            client.permissionController.getGrantedPermissions()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptySet()
         }
     }
 
@@ -184,11 +323,15 @@ class AndroidHealthConnectDataSource(
             val response = client.readRecords(
                 ReadRecordsRequest(
                     recordType = WeightRecord::class,
-                    timeRangeFilter = TimeRangeFilter.between(start, now)
+                    timeRangeFilter = TimeRangeFilter.between(start, now),
+                    ascendingOrder = false,
+                    pageSize = 1
                 )
             )
-            response.records.maxByOrNull { it.time }?.weight?.inKilograms
-        } catch (_: Throwable) {
+            response.records.firstOrNull()?.weight?.inKilograms
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             null
         }
     }
@@ -213,11 +356,13 @@ class AndroidHealthConnectDataSource(
             if (sessionsEndingInLast24h.isEmpty()) {
                 return null
             }
-            val totalSeconds = sessionsEndingInLast24h.sumOf { record ->
-                Duration.between(record.startTime, record.endTime).seconds.coerceAtLeast(0L)
-            }
+            val totalSeconds = mergeSleepDurationSeconds(
+                sessionsEndingInLast24h.map { it.startTime to it.endTime }
+            )
             totalSeconds / 3600.0
-        } catch (_: Throwable) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             null
         }
     }
@@ -252,12 +397,56 @@ class AndroidHealthConnectDataSource(
                 .takeIf { !it.isNaN() }
 
             latest7d to baseline14d
-        } catch (_: Throwable) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             null to null
         }
     }
 
     companion object {
+        private const val MAX_TITLE_LENGTH = 100
+        private const val MAX_CLIENT_RECORD_ID_LENGTH = 128
+        private val WHITESPACE_REGEX = Regex("\\s+")
+
+        internal fun sanitizeTextField(raw: String, maxLength: Int): String {
+            return raw
+                .map { ch -> if (ch.isISOControl()) ' ' else ch }
+                .joinToString("")
+                .replace(WHITESPACE_REGEX, " ")
+                .trim()
+                .take(maxLength)
+                .trim()
+        }
+
+        internal fun mergeSleepDurationSeconds(intervals: List<Pair<Instant, Instant>>): Long {
+            val validSorted = intervals
+                .filter { (start, end) -> end.isAfter(start) }
+                .sortedBy { (start, _) -> start }
+            if (validSorted.isEmpty()) {
+                return 0L
+            }
+
+            var totalSeconds = 0L
+            var currentStart = validSorted[0].first
+            var currentEnd = validSorted[0].second
+
+            for (index in 1 until validSorted.size) {
+                val (nextStart, nextEnd) = validSorted[index]
+                if (!nextStart.isAfter(currentEnd)) {
+                    if (nextEnd.isAfter(currentEnd)) {
+                        currentEnd = nextEnd
+                    }
+                } else {
+                    totalSeconds += Duration.between(currentStart, currentEnd).seconds.coerceAtLeast(0L)
+                    currentStart = nextStart
+                    currentEnd = nextEnd
+                }
+            }
+            totalSeconds += Duration.between(currentStart, currentEnd).seconds.coerceAtLeast(0L)
+            return totalSeconds
+        }
+
         fun createPermissionContract(): ActivityResultContract<Set<String>, Set<String>> {
             return PermissionController.createRequestPermissionResultContract()
         }

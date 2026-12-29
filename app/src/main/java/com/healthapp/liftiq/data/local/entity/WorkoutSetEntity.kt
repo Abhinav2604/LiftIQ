@@ -25,7 +25,9 @@ import com.healthapp.liftiq.domain.model.WorkoutSet
     indices = [
         Index(value = ["sessionId"]),
         Index(value = ["exerciseId"]),
-        Index(value = ["performedAtEpochMs"])
+        Index(value = ["performedAtEpochMs"]),
+        Index(value = ["sessionId", "performedAtEpochMs"]),
+        Index(value = ["exerciseId", "performedAtEpochMs"])
     ]
 )
 data class WorkoutSetEntity(

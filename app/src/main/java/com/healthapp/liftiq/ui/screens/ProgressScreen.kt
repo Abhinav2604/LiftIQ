@@ -48,7 +48,11 @@ fun ProgressScreen(
     modifier: Modifier = Modifier
 ) {
     val history = uiState.selectedExerciseHistory
-    val sortedHistory = remember(history) { history.sortedBy { it.performedAtEpochMs } }
+    val sortedHistory = remember(history) {
+        history
+            .filter { it.estimatedOneRepMax.isFinite() }
+            .sortedBy { it.performedAtEpochMs }
+    }
     val latestE1rm = sortedHistory.lastOrNull()?.estimatedOneRepMax
     val bestE1rm = sortedHistory.maxOfOrNull { it.estimatedOneRepMax }
     val threshold = uiState.effectiveWeeklyJunkThreshold

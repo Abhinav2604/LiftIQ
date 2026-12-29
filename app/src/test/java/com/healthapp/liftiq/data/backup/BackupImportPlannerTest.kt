@@ -14,10 +14,10 @@ import org.junit.Test
 class BackupImportPlannerTest {
 
     @Test
-    fun starterExercisesKeepLocalCatalogWhileUnknownNonCustomAndCustomUpsert() {
+    fun starterExercisesCannotBeSpoofedAndUnknownIdsForceIsCustomTrue() {
         val existing = LocalDatabaseSnapshot(
             exercises = listOf(
-                exercise(id = "bench", name = "Local Bench", isCustom = false),
+                exercise(id = "bench_press", name = "Bench Press", isCustom = false),
                 exercise(id = "custom_existing", name = "Old Custom", isCustom = true)
             ),
             routines = emptyList(),
@@ -29,8 +29,8 @@ class BackupImportPlannerTest {
             format = BACKUP_FORMAT,
             schemaVersion = SUPPORTED_BACKUP_SCHEMA_VERSION,
             exercises = listOf(
-                backupExercise(id = "bench", name = "Stale Backup Bench", isCustom = false),
-                backupExercise(id = "future_starter", name = "New Catalog Move", isCustom = false),
+                backupExercise(id = "bench_press", name = "Spoofed Bench", isCustom = true),
+                backupExercise(id = "future_starter", name = "Claimed Built-In", isCustom = false),
                 backupExercise(id = "custom_existing", name = "Updated Custom", isCustom = true),
                 backupExercise(id = "custom_new", name = "Brand New Custom", isCustom = true)
             )
@@ -43,11 +43,49 @@ class BackupImportPlannerTest {
             setOf("future_starter", "custom_existing", "custom_new"),
             plan.exercisesToUpsert.map { it.id }.toSet()
         )
+        assertTrue(plan.exercisesToUpsert.none { it.id == "bench_press" })
+        assertTrue(plan.exercisesToUpsert.first { it.id == "future_starter" }.isCustom)
         assertEquals(
             "Updated Custom",
             plan.exercisesToUpsert.first { it.id == "custom_existing" }.name
         )
-        assertEquals(2, plan.counts.customExercises)
+        assertEquals(3, plan.counts.customExercises)
+    }
+
+    @Test
+    fun replaceModePreservesStarterCatalogEvenIfBackupClaimsStarterIsCustom() {
+        val existing = LocalDatabaseSnapshot(
+            exercises = listOf(
+                exercise(id = "bench_press", name = "Bench Press", isCustom = false),
+                exercise(id = "local_custom", name = "Local Custom", isCustom = true)
+            ),
+            routines = emptyList(),
+            routineExercises = emptyList(),
+            sessions = listOf(
+                WorkoutSessionEntity("sess_1", "Session", 100L, 200L, null)
+            ),
+            sets = emptyList()
+        )
+        val doc = BackupDocument(
+            format = BACKUP_FORMAT,
+            schemaVersion = SUPPORTED_BACKUP_SCHEMA_VERSION,
+            exercises = listOf(
+                backupExercise(id = "bench_press", name = "Evil Bench", isCustom = true),
+                backupExercise(id = "unknown_fake_starter", name = "Fake Built-In", isCustom = false)
+            ),
+            sessions = listOf(BackupSession("sess_2", "Imported", 300L, 400L, null)),
+            sets = listOf(
+                BackupSet("set_starter", "sess_2", "bench_press", 100.0, 5, 8.0, 310L)
+            )
+        )
+
+        val plan = BackupImportPlanner.plan(doc, existing, ImportMode.REPLACE)
+        assertTrue(plan.clearExistingUserData)
+        assertEquals(1, plan.exercisesToUpsert.size)
+        assertEquals("unknown_fake_starter", plan.exercisesToUpsert.single().id)
+        assertTrue(plan.exercisesToUpsert.single().isCustom)
+        assertEquals(1, plan.setsToUpsert.size)
+        assertEquals(0, plan.skippedRows)
     }
 
     @Test

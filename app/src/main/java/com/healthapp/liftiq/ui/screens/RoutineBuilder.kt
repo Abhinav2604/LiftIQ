@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -101,12 +102,22 @@ fun RoutineBuilderDialog(
     }
     var showPickerSheet by remember { mutableStateOf(false) }
     var showCreateCustomDialog by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
     var pickerQuery by remember { mutableStateOf("") }
     var pickerMuscle by remember { mutableStateOf<MuscleGroup?>(null) }
 
     val draftSnapshot = draft.toList()
     val draftExercises = remember(draftSnapshot, exerciseById) {
         draftSnapshot.mapNotNull { exerciseById[it.exerciseId] }
+    }
+    val patternToExerciseName = remember(draftExercises) {
+        val map = mutableMapOf<MovementPattern, String>()
+        for (exercise in draftExercises) {
+            if (exercise.movementPattern != MovementPattern.OTHER) {
+                map.putIfAbsent(exercise.movementPattern, exercise.name)
+            }
+        }
+        map
     }
     val overlaps = remember(draftExercises, exercises) {
         analyzer.findOverlaps(draftExercises, exercises)
@@ -161,7 +172,7 @@ fun RoutineBuilderDialog(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (onDelete != null) {
-                            IconButton(onClick = onDelete) {
+                            IconButton(onClick = { showDeleteConfirm = true }) {
                                 Icon(
                                     imageVector = Icons.Rounded.DeleteOutline,
                                     contentDescription = "Delete routine",
@@ -491,7 +502,9 @@ fun RoutineBuilderDialog(
             if (showPickerSheet) {
                 val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-                val selectedIds = draft.map { it.exerciseId }.toSet()
+                val selectedIds = remember(draftSnapshot) {
+                    draftSnapshot.map { it.exerciseId }.toSet()
+                }
                 val filtered = remember(exercises, pickerQuery, pickerMuscle) {
                     val q = pickerQuery.trim()
                     exercises.filter { ex ->
@@ -626,15 +639,8 @@ fun RoutineBuilderDialog(
                             ) {
                                 items(items = filtered, key = { it.id }) { candidate ->
                                     val isAdded = candidate.id in selectedIds
-                                    val overlap = if (!isAdded) {
-                                        analyzer.overlapFor(candidate, draftExercises, exercises)
-                                    } else {
-                                        null
-                                    }
-                                    val existingMatchName = if (overlap != null) {
-                                        draftExercises.firstOrNull {
-                                            it.id != candidate.id && it.movementPattern == candidate.movementPattern
-                                        }?.name
+                                    val existingMatchName = if (!isAdded) {
+                                        patternToExerciseName[candidate.movementPattern]
                                     } else {
                                         null
                                     }
@@ -726,6 +732,39 @@ fun RoutineBuilderDialog(
                             }
                         }
                         showCreateCustomDialog = false
+                    }
+                )
+            }
+
+            if (showDeleteConfirm && onDelete != null) {
+                AlertDialog(
+                    onDismissRequest = { showDeleteConfirm = false },
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    title = { Text("Delete routine?") },
+                    text = {
+                        Text(
+                            text = "Remove \"${initial?.name ?: routineName.trim().ifBlank { "this routine" }}\" from your routines? Logged workouts won't be affected.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                showDeleteConfirm = false
+                                onDelete()
+                            }
+                        ) {
+                            Text(
+                                text = "Delete",
+                                color = MaterialTheme.readinessColors.fatigued
+                            )
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showDeleteConfirm = false }) {
+                            Text("Cancel")
+                        }
                     }
                 )
             }

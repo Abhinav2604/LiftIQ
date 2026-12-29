@@ -29,7 +29,8 @@ class AppContainer(context: Context) {
             exerciseDao = database.exerciseDao(),
             workoutSessionDao = database.workoutSessionDao(),
             workoutSetDao = database.workoutSetDao(),
-            routineDao = database.routineDao()
+            routineDao = database.routineDao(),
+            database = database
         )
     }
 

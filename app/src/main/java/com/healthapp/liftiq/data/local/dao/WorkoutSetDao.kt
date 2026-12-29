@@ -12,6 +12,16 @@ data class MuscleGroupSetCount(
     val setCount: Int
 )
 
+data class ExerciseSetCount(
+    val exerciseId: String,
+    val setCount: Int
+)
+
+data class MuscleGroupSetTimestamp(
+    val muscleGroup: String,
+    val performedAtEpochMs: Long
+)
+
 @Dao
 interface WorkoutSetDao {
     @Query("SELECT * FROM workout_sets WHERE sessionId = :sessionId ORDER BY performedAtEpochMs ASC")
@@ -22,6 +32,9 @@ interface WorkoutSetDao {
 
     @Query("SELECT * FROM workout_sets WHERE exerciseId = :exerciseId ORDER BY performedAtEpochMs ASC")
     fun observeHistoryForExercise(exerciseId: String): Flow<List<WorkoutSetEntity>>
+
+    @Query("SELECT exerciseId, COUNT(*) AS setCount FROM workout_sets GROUP BY exerciseId")
+    fun observeExerciseSetCounts(): Flow<List<ExerciseSetCount>>
 
     @Query(
         """
@@ -36,6 +49,18 @@ interface WorkoutSetDao {
         sinceEpochMs: Long,
         untilEpochMs: Long
     ): Flow<List<MuscleGroupSetCount>>
+
+    @Query(
+        """
+        SELECT e.muscleGroup AS muscleGroup, ws.performedAtEpochMs AS performedAtEpochMs
+        FROM workout_sets ws
+        INNER JOIN exercises e ON ws.exerciseId = e.id
+        WHERE ws.performedAtEpochMs >= :sinceEpochMs
+        """
+    )
+    fun observeSetTimestampsByMuscleGroupSince(
+        sinceEpochMs: Long
+    ): Flow<List<MuscleGroupSetTimestamp>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(set: WorkoutSetEntity)

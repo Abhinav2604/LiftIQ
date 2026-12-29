@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,6 +71,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.healthapp.liftiq.data.ai.CoachModelStatus
 import com.healthapp.liftiq.data.ai.CoachResult
 import com.healthapp.liftiq.data.timer.RestTimerState
@@ -102,12 +104,15 @@ import com.healthapp.liftiq.ui.theme.readinessColors
 import com.healthapp.liftiq.ui.viewmodel.CoachUiState
 import com.healthapp.liftiq.ui.viewmodel.LiftIqUiState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 private val RpeSteps = listOf(6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0)
 
 @Composable
 fun WorkoutScreen(
     uiState: LiftIqUiState,
+    restTimerState: StateFlow<RestTimerState>,
     onSelectExercise: (String) -> Unit,
     onCreateCustomExercise: (CustomExerciseDraft, onCreated: (Exercise) -> Unit) -> Unit,
     onStartSession: () -> Unit,
@@ -123,6 +128,7 @@ fun WorkoutScreen(
     onAddRestSeconds: (Int) -> Unit,
     onToggleRestPause: () -> Unit,
     onStopRestTimer: () -> Unit,
+    onDiscardSession: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val exerciseLookup = remember(uiState.exercises) {
@@ -131,13 +137,18 @@ fun WorkoutScreen(
     var editorTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreateExerciseDialog by rememberSaveable { mutableStateOf(false) }
     var dismissedOverlapKeys by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var pendingDeleteRoutine by remember { mutableStateOf<Routine?>(null) }
+    var pendingDeleteSet by remember { mutableStateOf<WorkoutSet?>(null) }
+    var showDiscardSessionDialog by remember { mutableStateOf(false) }
 
-    val displayedSets = if (uiState.activeSession != null && uiState.sessionSets.isNotEmpty()) {
-        uiState.sessionSets.sortedByDescending { it.performedAtEpochMs }
-    } else if (uiState.activeSession != null) {
-        emptyList()
-    } else {
-        uiState.recentSets.sortedByDescending { it.performedAtEpochMs }.take(12)
+    val displayedSets = remember(uiState.activeSession?.id, uiState.sessionSets, uiState.recentSets) {
+        if (uiState.activeSession != null && uiState.sessionSets.isNotEmpty()) {
+            uiState.sessionSets.sortedByDescending { it.performedAtEpochMs }
+        } else if (uiState.activeSession != null) {
+            emptyList()
+        } else {
+            uiState.recentSets.sortedByDescending { it.performedAtEpochMs }.take(12)
+        }
     }
 
     val listTitle = if (uiState.activeSession != null) {
@@ -173,7 +184,9 @@ fun WorkoutScreen(
                     onStartRoutine = onStartRoutine,
                     onNewRoutine = { editorTarget = "new" },
                     onEditRoutine = { routineId -> editorTarget = routineId },
-                    onDeleteRoutine = onDeleteRoutine
+                    onDeleteRoutine = { routineId ->
+                        pendingDeleteRoutine = uiState.routines.firstOrNull { it.id == routineId }
+                    }
                 )
             }
         } else {
@@ -182,7 +195,8 @@ fun WorkoutScreen(
                     activeSession = uiState.activeSession,
                     activeRoutine = uiState.activeRoutine,
                     sessionSets = uiState.sessionSets,
-                    onFinishSession = onFinishSession
+                    onFinishSession = onFinishSession,
+                    onDiscardSession = { showDiscardSessionDialog = true }
                 )
             }
 
@@ -254,8 +268,8 @@ fun WorkoutScreen(
         }
 
         item(key = "rest_timer_strip") {
-            RestTimerStrip(
-                timerState = uiState.restTimer,
+            WorkoutRestTimerSection(
+                restTimerState = restTimerState,
                 defaultRestSeconds = uiState.defaultRestSeconds,
                 canPostPromotedNotifications = uiState.canPostPromotedNotifications,
                 hasNotificationPermission = uiState.hasNotificationPermission,
@@ -294,7 +308,7 @@ fun WorkoutScreen(
                 LoggedSetRow(
                     exerciseName = exerciseName,
                     workoutSet = workoutSet,
-                    onDelete = { onDeleteSet(workoutSet.id) }
+                    onDelete = { pendingDeleteSet = workoutSet }
                 )
             }
         }
@@ -336,6 +350,161 @@ fun WorkoutScreen(
             }
         )
     }
+
+    pendingDeleteRoutine?.let { routine ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteRoutine = null },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            title = { Text("Delete routine?") },
+            text = {
+                Text(
+                    text = "Remove \"${routine.name}\" from your routines? Logged workouts won't be affected.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteRoutine(routine.id)
+                        pendingDeleteRoutine = null
+                    }
+                ) {
+                    Text(
+                        text = "Delete",
+                        color = MaterialTheme.readinessColors.fatigued
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteRoutine = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    pendingDeleteSet?.let { workoutSet ->
+        val setExerciseName = exerciseLookup[workoutSet.exerciseId]?.name ?: "Exercise"
+        AlertDialog(
+            onDismissRequest = { pendingDeleteSet = null },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            title = { Text("Delete set?") },
+            text = {
+                Text(
+                    text = "Delete $setExerciseName (${formatWeightKg(workoutSet.weightKg)} kg × ${workoutSet.reps} reps)?",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteSet(workoutSet.id)
+                        pendingDeleteSet = null
+                    }
+                ) {
+                    Text(
+                        text = "Delete",
+                        color = MaterialTheme.readinessColors.fatigued
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteSet = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showDiscardSessionDialog && uiState.activeSession != null) {
+        val setCount = uiState.sessionSets.size
+        AlertDialog(
+            onDismissRequest = { showDiscardSessionDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            title = { Text("Discard workout?") },
+            text = {
+                Text(
+                    text = if (setCount > 0) {
+                        "This will discard \"${uiState.activeSession.title}\" and delete $setCount logged ${if (setCount == 1) "set" else "sets"} without saving."
+                    } else {
+                        "This will discard \"${uiState.activeSession.title}\" without saving."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardSessionDialog = false
+                        onDiscardSession()
+                    }
+                ) {
+                    Text(
+                        text = "Discard",
+                        color = MaterialTheme.readinessColors.fatigued
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardSessionDialog = false }) {
+                    Text("Keep training")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun WorkoutRestTimerSection(
+    restTimerState: StateFlow<RestTimerState>,
+    defaultRestSeconds: Int,
+    canPostPromotedNotifications: Boolean,
+    hasNotificationPermission: Boolean,
+    onSelectPreset: (Int) -> Unit,
+    onStartPreset: (Int) -> Unit,
+    onAddSeconds: (Int) -> Unit,
+    onTogglePause: () -> Unit,
+    onStop: () -> Unit
+) {
+    val restTimer by restTimerState.collectAsStateWithLifecycle()
+    RestTimerStrip(
+        timerState = restTimer,
+        defaultRestSeconds = defaultRestSeconds,
+        canPostPromotedNotifications = canPostPromotedNotifications,
+        hasNotificationPermission = hasNotificationPermission,
+        onSelectPreset = onSelectPreset,
+        onStartPreset = onStartPreset,
+        onAddSeconds = onAddSeconds,
+        onTogglePause = onTogglePause,
+        onStop = onStop
+    )
+}
+
+@Composable
+private fun ElapsedTimerText(
+    sessionId: String,
+    startedAtEpochMs: Long,
+    modifier: Modifier = Modifier
+) {
+    var nowMs by remember(sessionId) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(sessionId) {
+        while (true) {
+            nowMs = System.currentTimeMillis()
+            delay(1000L)
+        }
+    }
+    val elapsedMs = (nowMs - startedAtEpochMs).coerceAtLeast(0L)
+    Text(
+        text = formatElapsedTime(elapsedMs),
+        style = MaterialTheme.typography.displaySmall.copy(
+            fontFeatureSettings = "tnum"
+        ),
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -592,32 +761,39 @@ private fun ActiveSessionHeroCard(
     activeSession: WorkoutSession,
     activeRoutine: Routine?,
     sessionSets: List<WorkoutSet>,
-    onFinishSession: () -> Unit
+    onFinishSession: () -> Unit,
+    onDiscardSession: () -> Unit
 ) {
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(activeSession.id) {
-        while (true) {
-            nowMs = System.currentTimeMillis()
-            delay(1000L)
-        }
+    val totalVolume = remember(sessionSets) {
+        sessionSets.sumOf { it.weightKg * it.reps }
     }
-
-    val elapsedMs = (nowMs - activeSession.startedAtEpochMs).coerceAtLeast(0L)
-    val totalVolume = sessionSets.sumOf { it.weightKg * it.reps }
-    val completedRoutineExercises = activeRoutine?.exercises?.count { item ->
-        sessionSets.count { it.exerciseId == item.exerciseId } >= item.targetSets
-    } ?: 0
+    val completedRoutineExercises = remember(activeRoutine, sessionSets) {
+        activeRoutine?.exercises?.count { item ->
+            sessionSets.count { it.exerciseId == item.exerciseId } >= item.targetSets
+        } ?: 0
+    }
 
     LiftCard(highlighted = true) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            SectionLabel(text = "In session · ${activeSession.title}")
+            SectionLabel(
+                text = "In session · ${activeSession.title}",
+                trailing = {
+                    TextButton(
+                        onClick = onDiscardSession,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    ) {
+                        Text(
+                            text = "Discard",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.readinessColors.fatigued
+                        )
+                    }
+                }
+            )
 
-            Text(
-                text = formatElapsedTime(elapsedMs),
-                style = MaterialTheme.typography.displaySmall.copy(
-                    fontFeatureSettings = "tnum"
-                ),
-                color = MaterialTheme.colorScheme.primary
+            ElapsedTimerText(
+                sessionId = activeSession.id,
+                startedAtEpochMs = activeSession.startedAtEpochMs
             )
 
             Row(
@@ -934,14 +1110,16 @@ private fun QuickLogSetCard(
     recommendation: ExerciseRecommendation,
     onLogSet: (weightKg: Double, reps: Int, rpe: Double) -> Unit
 ) {
+    val recommendedWeightText = if (recommendation.suggestedWeightKg > 0.0 && recommendation.suggestedWeightKg.isFinite()) {
+        formatWeightKg(recommendation.suggestedWeightKg)
+    } else {
+        ""
+    }
+    val recommendationSyncKey =
+        "${selectedExercise?.id}|${recommendation.suggestedWeightKg}|${recommendation.suggestedReps}"
+
     var weightInput by rememberSaveable(selectedExercise?.id) {
-        mutableStateOf(
-            if (recommendation.suggestedWeightKg > 0.0) {
-                formatWeightKg(recommendation.suggestedWeightKg)
-            } else {
-                ""
-            }
-        )
+        mutableStateOf(recommendedWeightText)
     }
     var repsInput by rememberSaveable(selectedExercise?.id) {
         mutableStateOf(recommendation.suggestedReps.toString())
@@ -949,21 +1127,29 @@ private fun QuickLogSetCard(
     var selectedRpe by rememberSaveable(selectedExercise?.id) {
         mutableDoubleStateOf(8.0)
     }
+    var lastSyncedKey by rememberSaveable(selectedExercise?.id) {
+        mutableStateOf(recommendationSyncKey)
+    }
 
-    LaunchedEffect(recommendation.suggestedWeightKg, recommendation.suggestedReps, selectedExercise?.id) {
-        if (weightInput.isBlank() && recommendation.suggestedWeightKg > 0.0) {
-            weightInput = formatWeightKg(recommendation.suggestedWeightKg)
-        }
-        if (repsInput.isBlank()) {
+    LaunchedEffect(recommendationSyncKey) {
+        if (recommendationSyncKey != lastSyncedKey) {
+            weightInput = recommendedWeightText
             repsInput = recommendation.suggestedReps.toString()
+            lastSyncedKey = recommendationSyncKey
         }
     }
 
     val parsedWeight = weightInput.toDoubleOrNull()
     val parsedReps = repsInput.toIntOrNull()
+    val isWeightValid = weightInput.isBlank() ||
+        (parsedWeight != null && parsedWeight.isFinite() && parsedWeight in 0.0..2000.0)
+    val isRepsValid = repsInput.isBlank() ||
+        (parsedReps != null && parsedReps in 1..1000)
+    val isRpeValid = selectedRpe.isFinite() && selectedRpe in 1.0..10.0
     val canSubmit = selectedExercise != null &&
-        parsedWeight != null && parsedWeight >= 0.0 &&
-        parsedReps != null && parsedReps > 0
+        parsedWeight != null && parsedWeight.isFinite() && parsedWeight in 0.0..2000.0 &&
+        parsedReps != null && parsedReps in 1..1000 &&
+        isRpeValid
 
     LiftCard {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -977,6 +1163,10 @@ private fun QuickLogSetCard(
                     value = weightInput,
                     onValueChange = { weightInput = it },
                     label = { Text("Weight (kg)") },
+                    isError = !isWeightValid,
+                    supportingText = if (!isWeightValid) {
+                        { Text("Enter 0–2000 kg") }
+                    } else null,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(14.dp),
@@ -990,6 +1180,10 @@ private fun QuickLogSetCard(
                     value = repsInput,
                     onValueChange = { repsInput = it.filter { ch -> ch.isDigit() } },
                     label = { Text("Reps") },
+                    isError = !isRepsValid,
+                    supportingText = if (!isRepsValid) {
+                        { Text("Enter 1–1000") }
+                    } else null,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = RoundedCornerShape(14.dp),
@@ -1035,7 +1229,7 @@ private fun QuickLogSetCard(
 
             Button(
                 onClick = {
-                    if (parsedWeight != null && parsedReps != null) {
+                    if (canSubmit) {
                         onLogSet(parsedWeight, parsedReps, selectedRpe)
                     }
                 },
@@ -1123,13 +1317,6 @@ private val sampleWorkoutState = LiftIqUiState(
         readinessState = ReadinessState.OPTIMAL,
         rationale = "Readiness: Optimal (7.8h sleep, RHR 54.0 bpm (-1.0 vs baseline)). Progress +2.5 kg to 82.5 kg × 8 reps."
     ),
-    restTimer = RestTimerState(
-        isRunning = true,
-        isPaused = false,
-        exerciseName = "Bench Press",
-        totalSeconds = 90,
-        remainingSeconds = 54
-    ),
     coachUiState = CoachUiState(
         modelStatus = CoachModelStatus.AVAILABLE,
         latestResult = CoachResult(
@@ -1144,10 +1331,22 @@ private val sampleWorkoutState = LiftIqUiState(
 @Preview(showBackground = true)
 @Composable
 private fun WorkoutScreenPreview() {
+    val previewTimerState = remember {
+        MutableStateFlow(
+            RestTimerState(
+                isRunning = true,
+                isPaused = false,
+                exerciseName = "Bench Press",
+                totalSeconds = 90,
+                remainingSeconds = 54
+            )
+        )
+    }
     LiftIqTheme {
         Surface(color = Color.Black) {
             WorkoutScreen(
                 uiState = sampleWorkoutState,
+                restTimerState = previewTimerState,
                 onSelectExercise = {},
                 onCreateCustomExercise = { _, _ -> },
                 onStartSession = {},
@@ -1162,7 +1361,8 @@ private fun WorkoutScreenPreview() {
                 onStartRestTimer = {},
                 onAddRestSeconds = {},
                 onToggleRestPause = {},
-                onStopRestTimer = {}
+                onStopRestTimer = {},
+                onDiscardSession = {}
             )
         }
     }

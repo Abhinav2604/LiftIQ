@@ -77,10 +77,13 @@ class WorkoutRecommendationEngine(
         val sortedHistory = history.sortedBy { it.performedAtEpochMs }
         val latest = sortedHistory.last()
 
+        // sortedHistory is ascending by performedAtEpochMs, so each group's last entry is its latest timestamp.
         val sessionsOrdered = sortedHistory
             .groupBy { it.sessionId }
             .values
-            .sortedBy { sets -> sets.maxOf { it.performedAtEpochMs } }
+            .map { sets -> sets.last().performedAtEpochMs to sets }
+            .sortedBy { (latestTimestamp, _) -> latestTimestamp }
+            .map { (_, sets) -> sets }
 
         val latestSessionBest = sessionsOrdered.last().maxBy { it.estimatedOneRepMax }
         val previousSessionBest = if (sessionsOrdered.size >= 2) {

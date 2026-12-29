@@ -274,6 +274,21 @@ class WorkoutRecommendationEngineTest {
     }
 
     @Test
+    fun outOfOrderSessions_precomputedLatestTimestampSelectsCorrectPreviousSession() {
+        val history = listOf(
+            set(id = "s3", sessionId = "sess3", weightKg = 100.0, reps = 8, rpe = 8.0, performedAtEpochMs = 3_000L),
+            set(id = "s1", sessionId = "sess1", weightKg = 100.0, reps = 6, rpe = 8.0, performedAtEpochMs = 1_000L),
+            set(id = "s2", sessionId = "sess2", weightKg = 100.0, reps = 10, rpe = 8.0, performedAtEpochMs = 2_000L)
+        )
+        // sess2 (10 reps @ 100 kg) precedes sess3 (8 reps @ 100 kg), so sharp rep drop triggers deload.
+        val rec = engine.recommend(history = history)
+
+        assertEquals(95.0, rec.suggestedWeightKg, 0.001)
+        assertEquals(8, rec.suggestedReps)
+        assertTrue(rec.rationale.contains("sharp rep drop"))
+    }
+
+    @Test
     fun workoutSetEstimatedOneRepMax_epleyFormulaAndZeroGuards() {
         val standard = set("s1", "sess1", weightKg = 100.0, reps = 10, rpe = 8.0, performedAtEpochMs = 1L)
         // 100 * (1 + 10/30) = 133.3333...

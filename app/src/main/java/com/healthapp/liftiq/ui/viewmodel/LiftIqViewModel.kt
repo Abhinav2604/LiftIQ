@@ -35,6 +35,8 @@ import com.healthapp.liftiq.domain.usecase.MovementOverlap
 import com.healthapp.liftiq.domain.usecase.MovementVarietyAnalyzer
 import com.healthapp.liftiq.domain.usecase.WorkoutRecommendationEngine
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,11 +44,16 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -71,6 +78,7 @@ data class LiftIqUiState(
     val activeSession: WorkoutSession? = null,
     val sessionSets: List<WorkoutSet> = emptyList(),
     val recentSets: List<WorkoutSet> = emptyList(),
+    val exerciseSetCounts: Map<String, Int> = emptyMap(),
     val selectedExerciseHistory: List<WorkoutSet> = emptyList(),
     val weeklySetsByMuscleGroup: Map<MuscleGroup, Int> = MuscleGroup.entries.associateWith { 0 },
     val routines: List<Routine> = emptyList(),
@@ -80,6 +88,8 @@ data class LiftIqUiState(
     val recovery: RecoveryMetrics = RecoveryMetrics(),
     val healthSdkStatus: HealthSdkStatus = HealthSdkStatus.UNAVAILABLE,
     val hasHealthPermissions: Boolean = false,
+    val canWriteHealthWorkouts: Boolean = false,
+    val canReadHealthRecovery: Boolean = false,
     val isManualOverrideActive: Boolean = false,
     val recommendation: ExerciseRecommendation = ExerciseRecommendation(
         suggestedWeightKg = 0.0,
@@ -88,7 +98,6 @@ data class LiftIqUiState(
         readinessState = ReadinessState.UNKNOWN,
         rationale = "Select an exercise and log a baseline set to unlock personalized progression."
     ),
-    val restTimer: RestTimerState = RestTimerState(),
     val coachUiState: CoachUiState = CoachUiState(),
     val defaultRestSeconds: Int = 90,
     val hasNotificationPermission: Boolean = false,
@@ -100,7 +109,7 @@ data class LiftIqUiState(
     val effectiveWeeklyJunkThreshold: Int
         get() = if (recommendation.readinessState == ReadinessState.FATIGUED) 14 else 16
 
-    fun loggedSetCount(exerciseId: String): Int = recentSets.count { it.exerciseId == exerciseId }
+    fun loggedSetCount(exerciseId: String): Int = exerciseSetCounts[exerciseId] ?: 0
 }
 
 private data class LocalMetaState(
@@ -119,6 +128,7 @@ private data class WorkoutSlice(
     val activeSession: WorkoutSession?,
     val sessionSets: List<WorkoutSet>,
     val recentSets: List<WorkoutSet>,
+    val exerciseSetCounts: Map<String, Int>,
     val weeklySetsByMuscleGroup: Map<MuscleGroup, Int>
 )
 
@@ -126,6 +136,8 @@ private data class RecoverySlice(
     val metrics: RecoveryMetrics,
     val sdkStatus: HealthSdkStatus,
     val hasAllPermissions: Boolean,
+    val canWriteExercise: Boolean,
+    val canReadRecovery: Boolean,
     val isManualOverrideActive: Boolean
 )
 
@@ -139,8 +151,11 @@ class LiftIqViewModel(
     private val healthDataSource: HealthDataSource,
     private val restTimerNotifier: RestTimerNotifier,
     private val dataBackupService: DataBackupService,
-    private val varietyAnalyzer: MovementVarietyAnalyzer = MovementVarietyAnalyzer()
+    private val varietyAnalyzer: MovementVarietyAnalyzer = MovementVarietyAnalyzer(),
+    private val computationDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
+
+    val restTimerState: StateFlow<RestTimerState> = restTimerManager.state
 
     private val localMetaState = MutableStateFlow(
         LocalMetaState(
@@ -150,21 +165,25 @@ class LiftIqViewModel(
     )
 
     private var downloadJob: Job? = null
+    private val isFinishingSession = AtomicBoolean(false)
 
     val requiredHealthPermissions: Set<String>
         get() = healthDataSource.requiredPermissions()
 
-    private val selectedExerciseIdFlow = MutableStateFlow<String?>(null)
-
     private val activeSessionFlow = workoutRepository.observeActiveSession()
 
-    private val sessionSetsFlow = activeSessionFlow.flatMapLatest { session ->
-        if (session == null) {
-            flowOf(emptyList())
-        } else {
-            workoutRepository.observeSetsForSession(session.id)
+    private val sessionSetsFlow = activeSessionFlow
+        .map { it?.id }
+        .distinctUntilChanged()
+        .flatMapLatest { sessionId ->
+            if (sessionId == null) {
+                flowOf(null to emptyList())
+            } else {
+                workoutRepository.observeSetsForSession(sessionId).map { sets ->
+                    sessionId to sets
+                }
+            }
         }
-    }
 
     private val exercisesFlow = workoutRepository.observeExercises()
 
@@ -176,49 +195,74 @@ class LiftIqViewModel(
 
     private val effectiveExerciseIdFlow = combine(
         exercisesFlow,
-        selectedExerciseIdFlow
+        localMetaState.map { it.selectedExerciseId }.distinctUntilChanged()
     ) { exercises, explicitId ->
         if (explicitId != null && exercises.any { it.id == explicitId }) {
             explicitId
         } else {
             exercises.firstOrNull()?.id
         }
-    }
+    }.distinctUntilChanged()
 
     private val selectedExerciseHistoryFlow = effectiveExerciseIdFlow.flatMapLatest { exerciseId ->
         if (exerciseId == null) {
-            flowOf(emptyList())
+            flowOf(null to emptyList())
         } else {
-            workoutRepository.observeExerciseHistory(exerciseId)
+            workoutRepository.observeExerciseHistory(exerciseId).map { history ->
+                exerciseId to history
+            }
         }
     }
 
     private val workoutSliceFlow = combine(
-        exercisesFlow,
-        activeSessionFlow,
-        sessionSetsFlow,
-        workoutRepository.observeRecentSets(limit = 100),
-        workoutRepository.observeWeeklySetsByMuscleGroup()
-    ) { exercises, activeSession, sessionSets, recentSets, weeklySets ->
+        combine(exercisesFlow, activeSessionFlow, sessionSetsFlow) { exercises, activeSession, sessionSetsPair ->
+            Triple(exercises, activeSession, sessionSetsPair)
+        },
+        combine(
+            workoutRepository.observeRecentSets(limit = 100),
+            workoutRepository.observeExerciseSetCounts(),
+            workoutRepository.observeRollingWeeklySetsByMuscleGroup()
+        ) { recentSets, exerciseSetCounts, weeklySets ->
+            Triple(recentSets, exerciseSetCounts, weeklySets)
+        }
+    ) { (exercises, activeSession, sessionSetsPair), (recentSets, exerciseSetCounts, weeklySets) ->
+        val sessionSets = if (sessionSetsPair.first == activeSession?.id) {
+            sessionSetsPair.second
+        } else {
+            emptyList()
+        }
         WorkoutSlice(
             exercises = exercises,
             activeSession = activeSession,
             sessionSets = sessionSets,
             recentSets = recentSets,
+            exerciseSetCounts = exerciseSetCounts,
             weeklySetsByMuscleGroup = weeklySets
         )
     }
 
     private val recoverySliceFlow = combine(
-        recoveryRepository.metrics,
-        recoveryRepository.sdkStatus,
-        recoveryRepository.hasAllPermissions,
-        recoveryRepository.isManualOverrideActive
-    ) { metrics, sdkStatus, hasPermissions, isManualOverride ->
+        combine(
+            recoveryRepository.metrics,
+            recoveryRepository.sdkStatus,
+            recoveryRepository.hasAllPermissions
+        ) { metrics, sdkStatus, hasPermissions ->
+            Triple(metrics, sdkStatus, hasPermissions)
+        },
+        combine(
+            recoveryRepository.canWriteExercise,
+            recoveryRepository.canReadRecovery,
+            recoveryRepository.isManualOverrideActive
+        ) { canWrite, canRead, isManualOverride ->
+            Triple(canWrite, canRead, isManualOverride)
+        }
+    ) { (metrics, sdkStatus, hasPermissions), (canWrite, canRead, isManualOverride) ->
         RecoverySlice(
             metrics = metrics,
             sdkStatus = sdkStatus,
             hasAllPermissions = hasPermissions,
+            canWriteExercise = canWrite,
+            canReadRecovery = canRead,
             isManualOverrideActive = isManualOverride
         )
     }
@@ -227,9 +271,8 @@ class LiftIqViewModel(
         workoutSliceFlow,
         selectedExerciseHistoryFlow,
         recoverySliceFlow,
-        restTimerManager.state,
         metaAndRoutinesFlow
-    ) { workout, history, recovery, restTimer, (meta, routines) ->
+    ) { workout, historyPair, recovery, (meta, routines) ->
         val resolvedExerciseId = if (
             meta.selectedExerciseId != null &&
             workout.exercises.any { it.id == meta.selectedExerciseId }
@@ -238,6 +281,8 @@ class LiftIqViewModel(
         } else {
             workout.exercises.firstOrNull()?.id
         }
+        val (historyExerciseId, rawHistory) = historyPair
+        val history = if (historyExerciseId == resolvedExerciseId) rawHistory else emptyList()
         val selectedExercise = workout.exercises.firstOrNull { it.id == resolvedExerciseId }
         val weeklyMuscleGroupSets = selectedExercise?.let {
             workout.weeklySetsByMuscleGroup[it.muscleGroup] ?: 0
@@ -301,6 +346,7 @@ class LiftIqViewModel(
             activeSession = workout.activeSession,
             sessionSets = workout.sessionSets,
             recentSets = workout.recentSets,
+            exerciseSetCounts = workout.exerciseSetCounts,
             selectedExerciseHistory = history,
             weeklySetsByMuscleGroup = workout.weeklySetsByMuscleGroup,
             routines = routines,
@@ -310,9 +356,10 @@ class LiftIqViewModel(
             recovery = recovery.metrics,
             healthSdkStatus = recovery.sdkStatus,
             hasHealthPermissions = recovery.hasAllPermissions,
+            canWriteHealthWorkouts = recovery.canWriteExercise,
+            canReadHealthRecovery = recovery.canReadRecovery,
             isManualOverrideActive = recovery.isManualOverrideActive,
             recommendation = recommendation,
-            restTimer = restTimer,
             coachUiState = meta.coachUiState,
             defaultRestSeconds = meta.defaultRestSeconds,
             hasNotificationPermission = meta.hasNotificationPermission,
@@ -321,23 +368,23 @@ class LiftIqViewModel(
             pendingImport = meta.pendingImport,
             snackbarMessage = meta.snackbarMessage
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = LiftIqUiState(
-            hasNotificationPermission = restTimerNotifier.hasPostNotificationPermission(),
-            canPostPromotedNotifications = restTimerNotifier.canPostPromotedNotifications()
+    }
+        .flowOn(computationDispatcher)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = LiftIqUiState(
+                hasNotificationPermission = restTimerNotifier.hasPostNotificationPermission(),
+                canPostPromotedNotifications = restTimerNotifier.canPostPromotedNotifications()
+            )
         )
-    )
 
     init {
         refreshNotificationStatus()
-        syncHealthConnect()
         checkCoachStatus()
     }
 
     fun selectExercise(exerciseId: String) {
-        selectedExerciseIdFlow.value = exerciseId
         localMetaState.update { state ->
             state.copy(
                 selectedExerciseId = exerciseId,
@@ -400,23 +447,46 @@ class LiftIqViewModel(
     }
 
     fun finishSession() {
+        if (!isFinishingSession.compareAndSet(false, true)) return
         viewModelScope.launch {
-            val active = uiState.value.activeSession ?: return@launch
-            val finished = workoutRepository.finishSession(active.id) ?: return@launch
-            val shouldWrite = uiState.value.hasHealthPermissions &&
-                uiState.value.healthSdkStatus == HealthSdkStatus.AVAILABLE
-            val synced = if (shouldWrite) {
-                healthDataSource.writeWorkoutSession(finished)
-            } else {
-                false
+            try {
+                val currentState = uiState.value
+                val active = currentState.activeSession ?: return@launch
+                val hasLoggedSets = workoutRepository.observeSetsForSession(active.id).first().isNotEmpty()
+                val finished = workoutRepository.finishSession(active.id) ?: return@launch
+                restTimerManager.stop()
+                val canWrite = currentState.canWriteHealthWorkouts &&
+                    currentState.healthSdkStatus == HealthSdkStatus.AVAILABLE
+                val message = when {
+                    !hasLoggedSets -> "Workout finished (no sets logged, skipped Health Connect sync)"
+                    canWrite -> {
+                        val synced = healthDataSource.writeWorkoutSession(finished)
+                        if (synced) {
+                            "Session saved and synced to Health Connect."
+                        } else {
+                            "Session saved locally (Health Connect sync failed)."
+                        }
+                    }
+                    else -> "Session saved locally."
+                }
+                showSnackbar(message)
+            } finally {
+                isFinishingSession.set(false)
             }
-            val message = when {
-                synced -> "Session saved and synced to Health Connect."
-                shouldWrite -> "Session saved locally (Health Connect sync failed)."
-                else -> "Session saved locally."
-            }
-            showSnackbar(message)
         }
+    }
+
+    fun discardActiveSession() {
+        viewModelScope.launch {
+            if (uiState.value.activeSession == null) return@launch
+            workoutRepository.discardActiveSession()
+            restTimerManager.stop()
+            showSnackbar("Active workout discarded")
+        }
+    }
+
+    fun refreshWeeklyVolumeWindow() {
+        workoutRepository.refreshWeeklyWindow()
     }
 
     fun logSet(weightKg: Double, reps: Int, rpe: Double) {
@@ -426,8 +496,14 @@ class LiftIqViewModel(
             showSnackbar("Select an exercise first.")
             return
         }
-        if (weightKg < 0.0 || reps <= 0 || rpe < 1.0 || rpe > 10.0) {
-            showSnackbar("Enter valid weight, reps (> 0), and RPE (1–10).")
+        if (
+            !weightKg.isFinite() ||
+            weightKg !in 0.0..2000.0 ||
+            reps !in 1..1000 ||
+            !rpe.isFinite() ||
+            rpe !in 1.0..10.0
+        ) {
+            showSnackbar("Enter valid weight (0–2000 kg), reps (1–1000), and RPE (1–10).")
             return
         }
 
@@ -508,15 +584,15 @@ class LiftIqViewModel(
         restTimerManager.stop()
     }
 
-    fun syncHealthConnect() {
+    fun syncHealthConnect(force: Boolean = false) {
         viewModelScope.launch {
-            recoveryRepository.syncFromHealthConnect()
+            recoveryRepository.syncFromHealthConnect(force = force)
         }
     }
 
     fun onHealthPermissionsResult(granted: Set<String>) {
         viewModelScope.launch {
-            recoveryRepository.syncFromHealthConnect()
+            recoveryRepository.syncFromHealthConnect(force = true)
             val allGranted = granted.containsAll(healthDataSource.requiredPermissions())
             if (allGranted) {
                 showSnackbar("Health Connect permissions granted and synced.")
@@ -536,18 +612,37 @@ class LiftIqViewModel(
             showSnackbar("Enter at least one recovery metric to apply an override.")
             return
         }
-        recoveryRepository.applyManualOverride(
-            weightKg = weightKg,
-            sleepHours = sleepHours,
-            rhrBpm = rhrBpm,
-            baselineRhrBpm = baselineRhrBpm
-        )
-        showSnackbar("Manual recovery override applied.")
+        val validationError = when {
+            weightKg != null && (!weightKg.isFinite() || weightKg !in 20.0..400.0) ->
+                "Weight must be between 20 and 400 kg."
+            sleepHours != null && (!sleepHours.isFinite() || sleepHours !in 0.0..24.0) ->
+                "Sleep hours must be between 0 and 24."
+            rhrBpm != null && (!rhrBpm.isFinite() || rhrBpm !in 25.0..220.0) ->
+                "Resting heart rate must be between 25 and 220 bpm."
+            baselineRhrBpm != null && (!baselineRhrBpm.isFinite() || baselineRhrBpm !in 25.0..220.0) ->
+                "Baseline resting heart rate must be between 25 and 220 bpm."
+            else -> null
+        }
+        if (validationError != null) {
+            showSnackbar(validationError)
+            return
+        }
+        try {
+            recoveryRepository.applyManualOverride(
+                weightKg = weightKg,
+                sleepHours = sleepHours,
+                rhrBpm = rhrBpm,
+                baselineRhrBpm = baselineRhrBpm
+            )
+            showSnackbar("Manual recovery override applied.")
+        } catch (e: IllegalArgumentException) {
+            showSnackbar(e.message ?: "Enter valid recovery metrics.")
+        }
     }
 
     fun clearManualRecovery() {
         recoveryRepository.clearManualOverride()
-        syncHealthConnect()
+        syncHealthConnect(force = true)
         showSnackbar("Manual override cleared.")
     }
 
@@ -667,10 +762,10 @@ class LiftIqViewModel(
             val result = onDeviceCoachService.generateCoachingNote(
                 exercise = exercise,
                 recommendation = currentState.recommendation,
-                recentSets = currentState.selectedExerciseHistory.sortedByDescending { it.performedAtEpochMs }.take(5),
+                recentSets = currentState.selectedExerciseHistory.asReversed().take(5),
                 recovery = currentState.recovery
             )
-            val refreshedStatus = onDeviceCoachService.checkStatus()
+            val refreshedStatus = result.modelStatus ?: onDeviceCoachService.checkStatus()
             localMetaState.update { state ->
                 state.copy(
                     coachUiState = state.coachUiState.copy(

@@ -28,8 +28,8 @@ import com.healthapp.liftiq.domain.catalog.StarterExercises
         RoutineEntity::class,
         RoutineExerciseEntity::class
     ],
-    version = 3,
-    exportSchema = false
+    version = 4,
+    exportSchema = true
 )
 abstract class LiftIqDatabase : RoomDatabase() {
     abstract fun exerciseDao(): ExerciseDao
@@ -40,6 +40,9 @@ abstract class LiftIqDatabase : RoomDatabase() {
 
     companion object {
         private const val DATABASE_NAME = "liftiq.db"
+        private const val DB_META_PREFS = "liftiq_db_meta"
+        private const val KEY_SEEDED_CATALOG_VERSION = "seeded_catalog_version"
+        const val CATALOG_VERSION = 1
 
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -64,6 +67,20 @@ abstract class LiftIqDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_workout_sessions_endedAtEpochMs_startedAtEpochMs ON workout_sessions(endedAtEpochMs, startedAtEpochMs)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_workout_sets_sessionId_performedAtEpochMs ON workout_sets(sessionId, performedAtEpochMs)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_workout_sets_exerciseId_performedAtEpochMs ON workout_sets(exerciseId, performedAtEpochMs)"
+                )
+            }
+        }
+
         @Volatile
         private var instance: LiftIqDatabase? = null
 
@@ -72,20 +89,34 @@ abstract class LiftIqDatabase : RoomDatabase() {
                 instance ?: buildDatabase(context.applicationContext).also { instance = it }
             }
 
-        private fun buildDatabase(context: Context): LiftIqDatabase =
-            Room.databaseBuilder(context, LiftIqDatabase::class.java, DATABASE_NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+        private fun buildDatabase(context: Context): LiftIqDatabase {
+            val metaPrefs = context.getSharedPreferences(DB_META_PREFS, Context.MODE_PRIVATE)
+            return Room.databaseBuilder(context, LiftIqDatabase::class.java, DATABASE_NAME)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .addCallback(
                     object : Callback() {
-                        // Idempotent: inserts newly added starter exercises and refreshes metadata
-                        // (patterns, targets, how-to steps) for existing ones. Never touches custom rows.
+                        // Seeds on first launch, when CATALOG_VERSION bumps, or if starter rows are missing.
                         override fun onOpen(db: SupportSQLiteDatabase) {
                             super.onOpen(db)
-                            seedStarterExercises(db)
+                            val seededVersion = metaPrefs.getInt(KEY_SEEDED_CATALOG_VERSION, 0)
+                            val starterCount = countStarterExercises(db)
+                            if (seededVersion < CATALOG_VERSION || starterCount < StarterExercises.all.size) {
+                                seedStarterExercises(db)
+                                metaPrefs.edit()
+                                    .putInt(KEY_SEEDED_CATALOG_VERSION, CATALOG_VERSION)
+                                    .apply()
+                            }
                         }
                     }
                 )
                 .build()
+        }
+
+        private fun countStarterExercises(db: SupportSQLiteDatabase): Int {
+            return db.query("SELECT COUNT(*) FROM exercises WHERE isCustom = 0").use { cursor ->
+                if (cursor.moveToFirst()) cursor.getInt(0) else 0
+            }
+        }
 
         private fun seedStarterExercises(db: SupportSQLiteDatabase) {
             db.beginTransaction()
@@ -110,6 +141,7 @@ abstract class LiftIqDatabase : RoomDatabase() {
                     db.insert("exercises", SQLiteDatabase.CONFLICT_IGNORE, insertValues)
 
                     val updateValues = ContentValues().apply {
+                        put("isCustom", 0)
                         put("movementPattern", exercise.movementPattern.name)
                         put("primaryTargets", primaryCsv)
                         put("secondaryTargets", secondaryCsv)

@@ -7,8 +7,8 @@ import com.healthapp.liftiq.data.local.entity.RoutineExerciseEntity
 import com.healthapp.liftiq.data.local.entity.WorkoutSessionEntity
 import com.healthapp.liftiq.data.local.entity.WorkoutSetEntity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.time.Instant
@@ -122,7 +122,7 @@ class BackupCodecTest {
         val encoded = BackupCodec.encode(original)
         val decoded = BackupCodec.decode(encoded)
 
-        assertTrue(encoded.contains("\n"))
+        assertFalse(encoded.contains("\n"))
         assertEquals(original, decoded)
         assertEquals(
             listOf("Retract shoulder blades", "Lower under control", "Press evenly"),
@@ -336,6 +336,116 @@ class BackupCodecTest {
             "liftiq-backup-2026-12-21.json",
             BackupCodec.suggestedFileName(epochMs, ZoneId.of("America/Los_Angeles"))
         )
+    }
+
+    @Test
+    fun decodeRejectsDeeplyNestedJsonWhileIgnoringBracesInsideStrings() {
+        val nested = "{\"a\":".repeat(BackupCodec.MAX_JSON_DEPTH + 1) +
+            "1" + "}".repeat(BackupCodec.MAX_JSON_DEPTH + 1)
+        assertThrowsBackupException("This backup file is too deeply nested.") {
+            BackupCodec.decode(nested)
+        }
+
+        val bracesInString = """
+            {"format":"liftiq-backup","schemaVersion":1,"exercises":[{"id":"custom_1","name":"${"{[".repeat(50)}","muscleGroup":"CHEST","equipment":"Barbell"}]}
+        """.trimIndent()
+        val decoded = BackupCodec.decode(bracesInString)
+        assertEquals(1, decoded.exercises.size)
+    }
+
+    @Test
+    fun decodeRejectsOutOfRangeValuesAndTimestamps() {
+        val invalidDocs = listOf(
+            // Weight negative
+            """{"format":"liftiq-backup","schemaVersion":1,"sets":[{"id":"s1","sessionId":"sess1","exerciseId":"bench_press","weightKg":-1.0,"reps":5,"rpe":8.0,"performedAtEpochMs":10}]}""",
+            // Weight > 2000
+            """{"format":"liftiq-backup","schemaVersion":1,"sets":[{"id":"s1","sessionId":"sess1","exerciseId":"bench_press","weightKg":2000.5,"reps":5,"rpe":8.0,"performedAtEpochMs":10}]}""",
+            // Reps = 0
+            """{"format":"liftiq-backup","schemaVersion":1,"sets":[{"id":"s1","sessionId":"sess1","exerciseId":"bench_press","weightKg":50.0,"reps":0,"rpe":8.0,"performedAtEpochMs":10}]}""",
+            // Reps > 1000
+            """{"format":"liftiq-backup","schemaVersion":1,"sets":[{"id":"s1","sessionId":"sess1","exerciseId":"bench_press","weightKg":50.0,"reps":1001,"rpe":8.0,"performedAtEpochMs":10}]}""",
+            // RPE < 1
+            """{"format":"liftiq-backup","schemaVersion":1,"sets":[{"id":"s1","sessionId":"sess1","exerciseId":"bench_press","weightKg":50.0,"reps":5,"rpe":0.5,"performedAtEpochMs":10}]}""",
+            // RPE > 10
+            """{"format":"liftiq-backup","schemaVersion":1,"sets":[{"id":"s1","sessionId":"sess1","exerciseId":"bench_press","weightKg":50.0,"reps":5,"rpe":10.5,"performedAtEpochMs":10}]}""",
+            // targetSets = 0
+            """{"format":"liftiq-backup","schemaVersion":1,"routineExercises":[{"routineId":"r1","position":0,"exerciseId":"bench_press","targetSets":0}]}""",
+            // targetSets > 50
+            """{"format":"liftiq-backup","schemaVersion":1,"routineExercises":[{"routineId":"r1","position":0,"exerciseId":"bench_press","targetSets":51}]}""",
+            // negative position
+            """{"format":"liftiq-backup","schemaVersion":1,"routineExercises":[{"routineId":"r1","position":-1,"exerciseId":"bench_press","targetSets":3}]}""",
+            // endedAt before startedAt
+            """{"format":"liftiq-backup","schemaVersion":1,"sessions":[{"id":"sess1","title":"Lift","startedAtEpochMs":200,"endedAtEpochMs":100}]}""",
+            // Recovery override out of bounds
+            """{"format":"liftiq-backup","schemaVersion":1,"recoveryOverride":{"weightKg":19.0}}""",
+            """{"format":"liftiq-backup","schemaVersion":1,"recoveryOverride":{"sleepHours":25.0}}""",
+            """{"format":"liftiq-backup","schemaVersion":1,"recoveryOverride":{"rhrBpm":20.0}}""",
+            """{"format":"liftiq-backup","schemaVersion":1,"recoveryOverride":{"baselineRhrBpm":250.0}}"""
+        )
+
+        invalidDocs.forEach { raw ->
+            try {
+                BackupCodec.decode(raw)
+                fail("Expected BackupException for invalid doc: $raw")
+            } catch (_: BackupException) {
+                // Expected.
+            }
+        }
+    }
+
+    @Test
+    fun decodeRejectsOversizedStringsAndRowCounts() {
+        val longNameDoc = BackupDocument(
+            format = BACKUP_FORMAT,
+            schemaVersion = SUPPORTED_BACKUP_SCHEMA_VERSION,
+            exercises = listOf(
+                BackupExercise(
+                    id = "custom_1",
+                    name = "x".repeat(BackupCodec.MAX_NAME_LENGTH + 1),
+                    muscleGroup = "CHEST",
+                    equipment = "Barbell",
+                    isCustom = true
+                )
+            )
+        )
+        assertThrowsBackupException("Exercise name is too long (max 120 characters).") {
+            BackupCodec.decode(BackupCodec.encode(longNameDoc))
+        }
+
+        val longInstructionDoc = BackupDocument(
+            format = BACKUP_FORMAT,
+            schemaVersion = SUPPORTED_BACKUP_SCHEMA_VERSION,
+            exercises = listOf(
+                BackupExercise(
+                    id = "custom_1",
+                    name = "Curl",
+                    muscleGroup = "BICEPS",
+                    equipment = "Dumbbell",
+                    isCustom = true,
+                    instructions = listOf("a".repeat(BackupCodec.MAX_NOTE_LENGTH + 1))
+                )
+            )
+        )
+        assertThrowsBackupException("Exercise instruction step is too long (max 1000 characters).") {
+            BackupCodec.decode(BackupCodec.encode(longInstructionDoc))
+        }
+
+        val tooManyExercisesDoc = BackupDocument(
+            format = BACKUP_FORMAT,
+            schemaVersion = SUPPORTED_BACKUP_SCHEMA_VERSION,
+            exercises = (0..BackupCodec.MAX_EXERCISES).map { idx ->
+                BackupExercise(
+                    id = "custom_$idx",
+                    name = "Ex $idx",
+                    muscleGroup = "CHEST",
+                    equipment = "Barbell",
+                    isCustom = true
+                )
+            }
+        )
+        assertThrowsBackupException("Backup contains too many exercises (max 500).") {
+            BackupCodec.decode(BackupCodec.encode(tooManyExercisesDoc))
+        }
     }
 
     private fun assertThrowsBackupException(expectedMessage: String, block: () -> Unit) {

@@ -23,4 +23,7 @@ interface WorkoutSessionDao {
 
     @Query("UPDATE workout_sessions SET endedAtEpochMs = :endedAtEpochMs WHERE id = :sessionId")
     suspend fun updateEndedAt(sessionId: String, endedAtEpochMs: Long)
+
+    @Query("DELETE FROM workout_sessions WHERE id = :sessionId")
+    suspend fun deleteById(sessionId: String)
 }

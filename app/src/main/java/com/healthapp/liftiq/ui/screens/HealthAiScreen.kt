@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.MonitorWeight
+import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Timer
@@ -37,7 +38,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -83,6 +86,7 @@ fun HealthAiScreen(
     onTestLiveTimer: () -> Unit,
     onExportData: () -> Unit,
     onImportData: () -> Unit,
+    onOpenPrivacyPolicy: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -94,7 +98,8 @@ fun HealthAiScreen(
             HealthConnectCard(
                 uiState = uiState,
                 onRequestHealthPermissions = onRequestHealthPermissions,
-                onSyncHealthConnect = onSyncHealthConnect
+                onSyncHealthConnect = onSyncHealthConnect,
+                onOpenPrivacyPolicy = onOpenPrivacyPolicy
             )
         }
 
@@ -142,7 +147,8 @@ fun HealthAiScreen(
 private fun HealthConnectCard(
     uiState: LiftIqUiState,
     onRequestHealthPermissions: () -> Unit,
-    onSyncHealthConnect: () -> Unit
+    onSyncHealthConnect: () -> Unit,
+    onOpenPrivacyPolicy: () -> Unit
 ) {
     val readinessColors = MaterialTheme.readinessColors
     val recovery = uiState.recovery
@@ -234,6 +240,23 @@ private fun HealthConnectCard(
                 )
             }
 
+            val permissionSummary = when {
+                uiState.canReadHealthRecovery && uiState.canWriteHealthWorkouts ->
+                    "Recovery read & workout write-back ready."
+                uiState.canReadHealthRecovery ->
+                    "Recovery read granted · Workout write-back not granted."
+                uiState.canWriteHealthWorkouts ->
+                    "Workout write-back ready · Recovery read not granted."
+                else -> null
+            }
+            if (permissionSummary != null) {
+                Text(
+                    text = permissionSummary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
             Button(
                 onClick = if (uiState.hasHealthPermissions) {
                     onSyncHealthConnect
@@ -256,6 +279,19 @@ private fun HealthConnectCard(
                     if (uiState.hasHealthPermissions) "Sync Health Connect" else "Connect / Sync Health Connect"
                 )
             }
+
+            TextButton(
+                onClick = onOpenPrivacyPolicy,
+                modifier = Modifier.align(Alignment.Start)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Policy,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Privacy Policy & Health Connect Data")
+            }
         }
     }
 }
@@ -269,10 +305,39 @@ private fun ManualRecoveryOverrideCard(
 ) {
     val readinessColors = MaterialTheme.readinessColors
 
+    val recoverySyncKey =
+        "${recovery.source.name}|${recovery.latestWeightKg}|${recovery.sleepHours}|${recovery.restingHeartRateBpm}|${recovery.baselineRhrBpm}"
     var weightText by rememberSaveable { mutableStateOf(recovery.latestWeightKg?.let { formatWeightKg(it) }.orEmpty()) }
     var sleepText by rememberSaveable { mutableStateOf(recovery.sleepHours?.let { formatOneDecimal(it) }.orEmpty()) }
     var rhrText by rememberSaveable { mutableStateOf(recovery.restingHeartRateBpm?.let { formatOneDecimal(it) }.orEmpty()) }
     var baselineText by rememberSaveable { mutableStateOf(recovery.baselineRhrBpm?.let { formatOneDecimal(it) }.orEmpty()) }
+    var lastSyncedRecoveryKey by rememberSaveable { mutableStateOf(recoverySyncKey) }
+    var validationError by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(recoverySyncKey) {
+        if (recoverySyncKey != lastSyncedRecoveryKey) {
+            weightText = recovery.latestWeightKg?.let { formatWeightKg(it) }.orEmpty()
+            sleepText = recovery.sleepHours?.let { formatOneDecimal(it) }.orEmpty()
+            rhrText = recovery.restingHeartRateBpm?.let { formatOneDecimal(it) }.orEmpty()
+            baselineText = recovery.baselineRhrBpm?.let { formatOneDecimal(it) }.orEmpty()
+            validationError = null
+            lastSyncedRecoveryKey = recoverySyncKey
+        }
+    }
+
+    val parsedWeight = weightText.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
+    val parsedSleep = sleepText.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
+    val parsedRhr = rhrText.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
+    val parsedBaseline = baselineText.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
+
+    val weightInvalid = weightText.isNotBlank() &&
+        (parsedWeight == null || !parsedWeight.isFinite() || parsedWeight !in 20.0..400.0)
+    val sleepInvalid = sleepText.isNotBlank() &&
+        (parsedSleep == null || !parsedSleep.isFinite() || parsedSleep !in 0.0..24.0)
+    val rhrInvalid = rhrText.isNotBlank() &&
+        (parsedRhr == null || !parsedRhr.isFinite() || parsedRhr !in 25.0..220.0)
+    val baselineInvalid = baselineText.isNotBlank() &&
+        (parsedBaseline == null || !parsedBaseline.isFinite() || parsedBaseline !in 25.0..220.0)
 
     LiftCard(highlighted = isManualOverrideActive) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -301,8 +366,15 @@ private fun ManualRecoveryOverrideCard(
             ) {
                 OutlinedTextField(
                     value = weightText,
-                    onValueChange = { weightText = it },
+                    onValueChange = {
+                        weightText = it
+                        validationError = null
+                    },
                     label = { Text("Weight (kg)") },
+                    isError = weightInvalid,
+                    supportingText = if (weightInvalid) {
+                        { Text("20–400 kg") }
+                    } else null,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(14.dp),
@@ -314,8 +386,15 @@ private fun ManualRecoveryOverrideCard(
                 )
                 OutlinedTextField(
                     value = sleepText,
-                    onValueChange = { sleepText = it },
+                    onValueChange = {
+                        sleepText = it
+                        validationError = null
+                    },
                     label = { Text("Sleep (hrs)") },
+                    isError = sleepInvalid,
+                    supportingText = if (sleepInvalid) {
+                        { Text("0–24 hrs") }
+                    } else null,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(14.dp),
@@ -333,8 +412,15 @@ private fun ManualRecoveryOverrideCard(
             ) {
                 OutlinedTextField(
                     value = rhrText,
-                    onValueChange = { rhrText = it },
+                    onValueChange = {
+                        rhrText = it
+                        validationError = null
+                    },
                     label = { Text("RHR (bpm)") },
+                    isError = rhrInvalid,
+                    supportingText = if (rhrInvalid) {
+                        { Text("25–220 bpm") }
+                    } else null,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(14.dp),
@@ -346,8 +432,15 @@ private fun ManualRecoveryOverrideCard(
                 )
                 OutlinedTextField(
                     value = baselineText,
-                    onValueChange = { baselineText = it },
+                    onValueChange = {
+                        baselineText = it
+                        validationError = null
+                    },
                     label = { Text("Baseline RHR") },
+                    isError = baselineInvalid,
+                    supportingText = if (baselineInvalid) {
+                        { Text("25–220 bpm") }
+                    } else null,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(14.dp),
@@ -359,18 +452,35 @@ private fun ManualRecoveryOverrideCard(
                 )
             }
 
+            validationError?.let { errorText ->
+                Text(
+                    text = errorText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = readinessColors.fatigued
+                )
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedButton(
                     onClick = {
-                        onApplyManualRecovery(
-                            weightText.toDoubleOrNull(),
-                            sleepText.toDoubleOrNull(),
-                            rhrText.toDoubleOrNull(),
-                            baselineText.toDoubleOrNull()
-                        )
+                        when {
+                            weightInvalid -> validationError = "Weight must be between 20 and 400 kg."
+                            sleepInvalid -> validationError = "Sleep must be between 0 and 24 hours."
+                            rhrInvalid -> validationError = "Resting HR must be between 25 and 220 bpm."
+                            baselineInvalid -> validationError = "Baseline RHR must be between 25 and 220 bpm."
+                            else -> {
+                                validationError = null
+                                onApplyManualRecovery(
+                                    parsedWeight,
+                                    parsedSleep,
+                                    parsedRhr,
+                                    parsedBaseline
+                                )
+                            }
+                        }
                     },
                     shape = CircleShape,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
@@ -387,6 +497,7 @@ private fun ManualRecoveryOverrideCard(
                         sleepText = ""
                         rhrText = ""
                         baselineText = ""
+                        validationError = null
                         onClearManualRecovery()
                     },
                     shape = CircleShape,

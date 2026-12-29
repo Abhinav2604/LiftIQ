@@ -2,6 +2,7 @@ package com.healthapp.liftiq.ui
 
 import android.Manifest
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
@@ -53,6 +54,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.healthapp.liftiq.data.health.AndroidHealthConnectDataSource
+import com.healthapp.liftiq.data.timer.RestTimerState
 import com.healthapp.liftiq.ui.components.ImportBackupModeDialog
 import com.healthapp.liftiq.ui.components.StatusPill
 import com.healthapp.liftiq.ui.components.formatDurationMmSs
@@ -63,6 +65,7 @@ import com.healthapp.liftiq.ui.screens.WorkoutScreen
 import com.healthapp.liftiq.ui.theme.LiftIqTheme
 import com.healthapp.liftiq.ui.theme.readinessColors
 import com.healthapp.liftiq.ui.viewmodel.LiftIqViewModel
+import kotlinx.coroutines.flow.StateFlow
 
 enum class LiftIqDestination(
     val route: String,
@@ -98,12 +101,19 @@ enum class LiftIqDestination(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LiftIqApp(viewModel: LiftIqViewModel) {
+fun LiftIqApp(
+    viewModel: LiftIqViewModel,
+    onOpenPrivacyPolicy: () -> Unit = {}
+) {
     LiftIqTheme {
         val uiState by viewModel.uiState.collectAsStateWithLifecycle()
         val snackbarHostState = remember { SnackbarHostState() }
         val saveableStateHolder = rememberSaveableStateHolder()
         var currentDestination by rememberSaveable { mutableStateOf(LiftIqDestination.WORKOUT) }
+
+        BackHandler(enabled = currentDestination != LiftIqDestination.WORKOUT) {
+            currentDestination = LiftIqDestination.WORKOUT
+        }
 
         val healthPermissionLauncher = rememberLauncherForActivityResult(
             contract = AndroidHealthConnectDataSource.createPermissionContract()
@@ -135,7 +145,8 @@ fun LiftIqApp(viewModel: LiftIqViewModel) {
 
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
             viewModel.refreshNotificationStatus()
-            viewModel.syncHealthConnect()
+            viewModel.syncHealthConnect(force = false)
+            viewModel.refreshWeeklyVolumeWindow()
         }
 
         LaunchedEffect(uiState.snackbarMessage) {
@@ -184,15 +195,10 @@ fun LiftIqApp(viewModel: LiftIqViewModel) {
                             }
                         },
                         actions = {
-                            if (uiState.restTimer.isRunning && currentDestination != LiftIqDestination.WORKOUT) {
-                                StatusPill(
-                                    label = formatDurationMmSs(uiState.restTimer.remainingSeconds),
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    icon = Icons.Rounded.Timer,
-                                    modifier = Modifier.padding(end = 12.dp)
-                                )
-                            }
+                            TopBarRestTimerPill(
+                                restTimerState = viewModel.restTimerState,
+                                visible = currentDestination != LiftIqDestination.WORKOUT
+                            )
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
                             containerColor = Color.Black,
@@ -253,6 +259,7 @@ fun LiftIqApp(viewModel: LiftIqViewModel) {
                         LiftIqDestination.WORKOUT -> {
                             WorkoutScreen(
                                 uiState = uiState,
+                                restTimerState = viewModel.restTimerState,
                                 onSelectExercise = viewModel::selectExercise,
                                 onCreateCustomExercise = { draft, onCreated ->
                                     viewModel.addCustomExercise(
@@ -270,6 +277,7 @@ fun LiftIqApp(viewModel: LiftIqViewModel) {
                                 onSaveRoutine = viewModel::saveRoutine,
                                 onDeleteRoutine = viewModel::deleteRoutine,
                                 onFinishSession = viewModel::finishSession,
+                                onDiscardSession = viewModel::discardActiveSession,
                                 onLogSet = viewModel::logSet,
                                 onDeleteSet = viewModel::deleteSet,
                                 onAskCoach = viewModel::generateCoachingNote,
@@ -314,7 +322,8 @@ fun LiftIqApp(viewModel: LiftIqViewModel) {
                                 onRequestHealthPermissions = {
                                     healthPermissionLauncher.launch(viewModel.requiredHealthPermissions)
                                 },
-                                onSyncHealthConnect = viewModel::syncHealthConnect,
+                                onSyncHealthConnect = { viewModel.syncHealthConnect(force = true) },
+                                onOpenPrivacyPolicy = onOpenPrivacyPolicy,
                                 onApplyManualRecovery = viewModel::applyManualRecovery,
                                 onClearManualRecovery = viewModel::clearManualRecovery,
                                 onCheckCoachStatus = viewModel::checkCoachStatus,
@@ -354,5 +363,23 @@ fun LiftIqApp(viewModel: LiftIqViewModel) {
                 onDismiss = viewModel::cancelImport
             )
         }
+    }
+}
+
+@Composable
+private fun TopBarRestTimerPill(
+    restTimerState: StateFlow<RestTimerState>,
+    visible: Boolean
+) {
+    if (!visible) return
+    val timer by restTimerState.collectAsStateWithLifecycle()
+    if (timer.isRunning) {
+        StatusPill(
+            label = formatDurationMmSs(timer.remainingSeconds),
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            icon = Icons.Rounded.Timer,
+            modifier = Modifier.padding(end = 12.dp)
+        )
     }
 }

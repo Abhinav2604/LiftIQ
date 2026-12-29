@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
@@ -16,10 +18,43 @@ android {
     versionName = "1.0"
   }
 
+  val keystorePropertiesFile = rootProject.file("keystore.properties")
+  val keystoreProperties = Properties()
+  var hasReleaseSigning = false
+  if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+    val storeFilePath = keystoreProperties.getProperty("storeFile")?.trim().orEmpty()
+    val storePasswordValue = keystoreProperties.getProperty("storePassword")?.trim().orEmpty()
+    val keyAliasValue = keystoreProperties.getProperty("keyAlias")?.trim().orEmpty()
+    val keyPasswordValue = keystoreProperties.getProperty("keyPassword")?.trim().orEmpty()
+    val resolvedStoreFile = if (storeFilePath.isNotEmpty()) rootProject.file(storeFilePath) else null
+    if (
+      resolvedStoreFile != null &&
+      resolvedStoreFile.exists() &&
+      storePasswordValue.isNotEmpty() &&
+      keyAliasValue.isNotEmpty() &&
+      keyPasswordValue.isNotEmpty()
+    ) {
+      signingConfigs {
+        create("release") {
+          storeFile = resolvedStoreFile
+          storePassword = storePasswordValue
+          keyAlias = keyAliasValue
+          keyPassword = keyPasswordValue
+        }
+      }
+      hasReleaseSigning = true
+    }
+  }
+
   buildTypes {
     release {
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      if (hasReleaseSigning) {
+        signingConfig = signingConfigs.getByName("release")
+      }
     }
   }
   compileOptions {
@@ -42,6 +77,10 @@ android {
 
 kotlin {
   jvmToolchain(17)
+}
+
+ksp {
+  arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
@@ -78,11 +117,6 @@ dependencies {
   androidTestImplementation(libs.androidx.test.ext.junit)
   androidTestImplementation(libs.androidx.test.runner)
   androidTestImplementation(libs.androidx.test.espresso.core)
-
-  // Navigation
-  implementation(libs.androidx.navigation3.ui)
-  implementation(libs.androidx.navigation3.runtime)
-  implementation(libs.androidx.lifecycle.viewmodel.navigation3)
 
   // Health Connect
   implementation(libs.androidx.health.connect.client)

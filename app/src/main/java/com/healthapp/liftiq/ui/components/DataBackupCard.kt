@@ -93,7 +93,7 @@ fun DataBackupCard(
             SectionLabel(text = "Your data")
 
             Text(
-                text = "Everything stays on this phone. Export a backup file to Drive or Files, and import it on any device.",
+                text = "Workouts, routines, and recovery data are stored locally on this device and excluded from Google cloud backup (device-to-device transfer only). Export a backup file to move or archive your data.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -170,7 +170,7 @@ fun DataBackupCard(
             }
 
             Text(
-                text = "If Google backup is on in your phone's settings, LiftIQ data is also backed up automatically.",
+                text = "Exported JSON backup files are unencrypted plaintext. Store them only in a trusted location.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

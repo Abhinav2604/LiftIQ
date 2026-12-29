@@ -42,6 +42,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -96,6 +97,9 @@ class LiftIqViewModelTest {
         override fun observeExerciseHistory(exerciseId: String): Flow<List<WorkoutSet>> =
             setsFlow.map { list -> list.filter { it.exerciseId == exerciseId } }
 
+        override fun observeExerciseSetCounts(): Flow<Map<String, Int>> =
+            setsFlow.map { list -> list.groupingBy { it.exerciseId }.eachCount() }
+
         override fun observeWeeklySetsByMuscleGroup(nowEpochMs: Long): Flow<Map<MuscleGroup, Int>> =
             setsFlow.map { list ->
                 val exerciseById = exercisesFlow.value.associateBy { it.id }
@@ -108,6 +112,15 @@ class LiftIqViewModelTest {
                 }
                 counts.toMap()
             }
+
+        override fun observeRollingWeeklySetsByMuscleGroup(
+            clockMs: () -> Long
+        ): Flow<Map<MuscleGroup, Int>> = observeWeeklySetsByMuscleGroup(clockMs())
+
+        var weeklyWindowRefreshes = 0
+        override fun refreshWeeklyWindow() {
+            weeklyWindowRefreshes += 1
+        }
 
         override fun observeRoutines(): Flow<List<Routine>> = routinesFlow
 
@@ -158,6 +171,14 @@ class LiftIqViewModelTest {
             return finished
         }
 
+        var discardCalls = 0
+        override suspend fun discardActiveSession() {
+            discardCalls += 1
+            val active = activeSessionFlow.value ?: return
+            setsFlow.value = setsFlow.value.filterNot { it.sessionId == active.id }
+            activeSessionFlow.value = null
+        }
+
         override suspend fun logSet(
             exerciseId: String,
             weightKg: Double,
@@ -203,21 +224,39 @@ class LiftIqViewModelTest {
         }
     }
 
-    private class FakeRecoveryRepository : RecoveryRepository {
+    private class FakeRecoveryRepository(
+        initialSdkStatus: HealthSdkStatus = HealthSdkStatus.UNAVAILABLE,
+        initialHasAllPermissions: Boolean = false,
+        initialCanWriteExercise: Boolean = initialHasAllPermissions,
+        initialCanReadRecovery: Boolean = initialHasAllPermissions
+    ) : RecoveryRepository {
         private val _metrics = MutableStateFlow(RecoveryMetrics())
         override val metrics: StateFlow<RecoveryMetrics> = _metrics
 
-        private val _sdkStatus = MutableStateFlow(HealthSdkStatus.UNAVAILABLE)
+        private val _sdkStatus = MutableStateFlow(initialSdkStatus)
         override val sdkStatus: StateFlow<HealthSdkStatus> = _sdkStatus
 
-        private val _hasAllPermissions = MutableStateFlow(false)
+        private val _hasAllPermissions = MutableStateFlow(initialHasAllPermissions)
         override val hasAllPermissions: StateFlow<Boolean> = _hasAllPermissions
+
+        private val _canWriteExercise = MutableStateFlow(initialCanWriteExercise)
+        override val canWriteExercise: StateFlow<Boolean> = _canWriteExercise
+
+        private val _canReadRecovery = MutableStateFlow(initialCanReadRecovery)
+        override val canReadRecovery: StateFlow<Boolean> = _canReadRecovery
 
         private val _isManualOverrideActive = MutableStateFlow(false)
         override val isManualOverrideActive: StateFlow<Boolean> = _isManualOverrideActive
 
+        var syncCalls = mutableListOf<Boolean>()
+
         override suspend fun refreshStatus() = Unit
-        override suspend fun syncFromHealthConnect() = Unit
+        override suspend fun syncFromHealthConnect() {
+            syncCalls.add(false)
+        }
+        override suspend fun syncFromHealthConnect(force: Boolean) {
+            syncCalls.add(force)
+        }
 
         override fun applyManualOverride(
             weightKg: Double?,
@@ -242,22 +281,34 @@ class LiftIqViewModelTest {
         }
     }
 
-    private class FakeHealthDataSource : HealthDataSource {
-        override fun getSdkStatus(): HealthSdkStatus = HealthSdkStatus.UNAVAILABLE
+    private class FakeHealthDataSource(
+        var sdkStatusValue: HealthSdkStatus = HealthSdkStatus.UNAVAILABLE,
+        var writeResult: Boolean = false
+    ) : HealthDataSource {
+        val writtenSessions = mutableListOf<WorkoutSession>()
+        override fun getSdkStatus(): HealthSdkStatus = sdkStatusValue
         override fun requiredPermissions(): Set<String> = emptySet()
         override suspend fun getGrantedPermissions(): Set<String> = emptySet()
         override suspend fun fetchRecoveryMetrics(nowEpochMs: Long): RecoveryMetrics = RecoveryMetrics()
-        override suspend fun writeWorkoutSession(session: WorkoutSession): Boolean = false
+        override suspend fun writeWorkoutSession(session: WorkoutSession): Boolean {
+            writtenSessions.add(session)
+            return writeResult
+        }
     }
 
     private class FakeOnDeviceCoachService : OnDeviceCoachService {
+        var checkStatusCalls = 0
+        var lastRecentSets: List<WorkoutSet> = emptyList()
         var resultToReturn = CoachResult(
             text = "Keep your shoulders pinned and drive smoothly for 8 clean reps.",
             generatedOnDevice = true,
             statusMessage = "Gemini Nano on-device"
         )
 
-        override suspend fun checkStatus(): CoachModelStatus = CoachModelStatus.AVAILABLE
+        override suspend fun checkStatus(): CoachModelStatus {
+            checkStatusCalls += 1
+            return CoachModelStatus.AVAILABLE
+        }
         override fun downloadModel(): Flow<CoachDownloadProgress> = emptyFlow()
 
         override suspend fun generateCoachingNote(
@@ -265,7 +316,10 @@ class LiftIqViewModelTest {
             recommendation: ExerciseRecommendation,
             recentSets: List<WorkoutSet>,
             recovery: RecoveryMetrics?
-        ): CoachResult = resultToReturn
+        ): CoachResult {
+            lastRecentSets = recentSets
+            return resultToReturn
+        }
 
         override fun close() = Unit
     }
@@ -362,24 +416,30 @@ class LiftIqViewModelTest {
             Exercise(id = "bench", name = "Barbell Bench Press", muscleGroup = MuscleGroup.CHEST, equipment = "Barbell"),
             Exercise(id = "squat", name = "Barbell Squat", muscleGroup = MuscleGroup.LEGS, equipment = "Barbell")
         ),
-        dataBackupService: FakeDataBackupService = FakeDataBackupService()
+        dataBackupService: FakeDataBackupService = FakeDataBackupService(),
+        recoveryRepository: FakeRecoveryRepository = FakeRecoveryRepository(),
+        healthDataSource: FakeHealthDataSource = FakeHealthDataSource(),
+        workoutRepository: FakeWorkoutRepository = FakeWorkoutRepository(initialExercises = initialExercises)
     ): Triple<LiftIqViewModel, FakeRestTimerNotifier, FakeOnDeviceCoachService> {
         val notifier = FakeRestTimerNotifier()
         val coach = FakeOnDeviceCoachService()
         val timerManager = RestTimerManager(
             notifier = notifier,
             dispatcher = testDispatcher,
-            scope = timerScope
+            scope = timerScope,
+            elapsedRealtimeProvider = { timerScope.testScheduler.currentTime },
+            wallClockProvider = { timerScope.testScheduler.currentTime }
         )
         val viewModel = LiftIqViewModel(
-            workoutRepository = FakeWorkoutRepository(initialExercises = initialExercises),
-            recoveryRepository = FakeRecoveryRepository(),
+            workoutRepository = workoutRepository,
+            recoveryRepository = recoveryRepository,
             recommendationEngine = WorkoutRecommendationEngine(),
             onDeviceCoachService = coach,
             restTimerManager = timerManager,
-            healthDataSource = FakeHealthDataSource(),
+            healthDataSource = healthDataSource,
             restTimerNotifier = notifier,
-            dataBackupService = dataBackupService
+            dataBackupService = dataBackupService,
+            computationDispatcher = testDispatcher
         )
         return Triple(viewModel, notifier, coach)
     }
@@ -412,11 +472,12 @@ class LiftIqViewModelTest {
         assertEquals(102.5, state.recommendation.suggestedWeightKg, 0.001)
         assertEquals(8, state.recommendation.suggestedReps)
 
-        // Rest timer should be running for 90s default
-        assertTrue(state.restTimer.isRunning)
-        assertEquals(90, state.restTimer.totalSeconds)
-        assertEquals(90, state.restTimer.remainingSeconds)
-        assertEquals("Barbell Bench Press", state.restTimer.exerciseName)
+        // Rest timer should be running for 90s default on separate restTimerState stream
+        val restTimer = viewModel.restTimerState.value
+        assertTrue(restTimer.isRunning)
+        assertEquals(90, restTimer.totalSeconds)
+        assertEquals(90, restTimer.remainingSeconds)
+        assertEquals("Barbell Bench Press", restTimer.exerciseName)
         assertEquals("Barbell Bench Press", notifier.lastShownExercise)
         assertEquals(90, notifier.lastShownRemaining)
 
@@ -780,6 +841,234 @@ class LiftIqViewModelTest {
         runCurrent()
         assertFalse(viewModel.uiState.value.dataTransferInProgress)
         assertEquals("Exported 3 routines, 42 workouts, 610 sets", viewModel.uiState.value.snackbarMessage)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun restTimerTicks_doNotTriggerUiStateEmissions() = runTest(testDispatcher) {
+        val (viewModel, _, _) = createViewModel(this)
+        var emissions = 0
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect { emissions += 1 }
+        }
+
+        runCurrent()
+        viewModel.startRestTimer(seconds = 90)
+        runCurrent()
+        val emissionsAfterStart = emissions
+
+        advanceTimeBy(3_000L)
+        runCurrent()
+
+        assertEquals(87, viewModel.restTimerState.value.remainingSeconds)
+        assertEquals(emissionsAfterStart, emissions)
+
+        viewModel.stopRestTimer()
+        collectJob.cancel()
+    }
+
+    @Test
+    fun logSet_rejectsNonFiniteAndOutOfRangeValues() = runTest(testDispatcher) {
+        val (viewModel, _, _) = createViewModel(this)
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+
+        runCurrent()
+        val invalidInputs = listOf(
+            Triple(Double.NaN, 8, 8.0),
+            Triple(Double.POSITIVE_INFINITY, 8, 8.0),
+            Triple(-1.0, 8, 8.0),
+            Triple(2000.5, 8, 8.0),
+            Triple(100.0, 0, 8.0),
+            Triple(100.0, 1001, 8.0),
+            Triple(100.0, 8, 0.5),
+            Triple(100.0, 8, 10.5),
+            Triple(100.0, 8, Double.NaN)
+        )
+        invalidInputs.forEach { (weight, reps, rpe) ->
+            viewModel.logSet(weightKg = weight, reps = reps, rpe = rpe)
+            runCurrent()
+            assertEquals(0, viewModel.uiState.value.sessionSets.size)
+            assertEquals(
+                "Enter valid weight (0–2000 kg), reps (1–1000), and RPE (1–10).",
+                viewModel.uiState.value.snackbarMessage
+            )
+            viewModel.clearSnackbar()
+            runCurrent()
+        }
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun finishSession_writesWhenCanWriteExerciseEvenWithoutAllPermissions_andSkipsEmptySessions() =
+        runTest(testDispatcher) {
+            val recoveryRepo = FakeRecoveryRepository(
+                initialSdkStatus = HealthSdkStatus.AVAILABLE,
+                initialHasAllPermissions = false,
+                initialCanWriteExercise = true,
+                initialCanReadRecovery = false
+            )
+            val healthSource = FakeHealthDataSource(
+                sdkStatusValue = HealthSdkStatus.AVAILABLE,
+                writeResult = true
+            )
+            val (viewModel, _, _) = createViewModel(
+                timerScope = this,
+                recoveryRepository = recoveryRepo,
+                healthDataSource = healthSource
+            )
+            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.uiState.collect {}
+            }
+
+            runCurrent()
+            assertTrue(viewModel.uiState.value.canWriteHealthWorkouts)
+            assertFalse(viewModel.uiState.value.hasHealthPermissions)
+
+            // Empty session must skip Health Connect write.
+            viewModel.startSession("Empty Session")
+            runCurrent()
+            viewModel.finishSession()
+            runCurrent()
+            assertTrue(healthSource.writtenSessions.isEmpty())
+            assertEquals(
+                "Workout finished (no sets logged, skipped Health Connect sync)",
+                viewModel.uiState.value.snackbarMessage
+            )
+
+            // Session with >=1 set writes when canWriteHealthWorkouts == true.
+            viewModel.startSession("Upper Day")
+            runCurrent()
+            viewModel.logSet(weightKg = 80.0, reps = 8, rpe = 8.0)
+            runCurrent()
+            viewModel.finishSession()
+            runCurrent()
+            assertEquals(1, healthSource.writtenSessions.size)
+            assertEquals(
+                "Session saved and synced to Health Connect.",
+                viewModel.uiState.value.snackbarMessage
+            )
+
+            viewModel.stopRestTimer()
+            collectJob.cancel()
+        }
+
+    @Test
+    fun discardActiveSession_deletesSessionAndStopsRestTimer() = runTest(testDispatcher) {
+        val workoutRepo = FakeWorkoutRepository()
+        val (viewModel, notifier, _) = createViewModel(this, workoutRepository = workoutRepo)
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+
+        runCurrent()
+        viewModel.startSession("Temp Session")
+        runCurrent()
+        viewModel.logSet(weightKg = 60.0, reps = 10, rpe = 7.0)
+        runCurrent()
+        assertNotNull(viewModel.uiState.value.activeSession)
+        assertTrue(viewModel.restTimerState.value.isRunning)
+
+        val dismissCountBefore = notifier.dismissCount
+        viewModel.discardActiveSession()
+        runCurrent()
+
+        assertEquals(1, workoutRepo.discardCalls)
+        assertNull(viewModel.uiState.value.activeSession)
+        assertTrue(viewModel.uiState.value.sessionSets.isEmpty())
+        assertFalse(viewModel.restTimerState.value.isRunning)
+        assertTrue(notifier.dismissCount > dismissCountBefore)
+        assertEquals("Active workout discarded", viewModel.uiState.value.snackbarMessage)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun applyManualRecovery_rejectsOutOfRangeValuesWithSnackbar() = runTest(testDispatcher) {
+        val (viewModel, _, _) = createViewModel(this)
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+
+        runCurrent()
+        viewModel.applyManualRecovery(weightKg = 10.0, sleepHours = null, rhrBpm = null, baselineRhrBpm = null)
+        runCurrent()
+        assertFalse(viewModel.uiState.value.isManualOverrideActive)
+        assertEquals("Weight must be between 20 and 400 kg.", viewModel.uiState.value.snackbarMessage)
+
+        viewModel.applyManualRecovery(weightKg = null, sleepHours = 25.0, rhrBpm = null, baselineRhrBpm = null)
+        runCurrent()
+        assertFalse(viewModel.uiState.value.isManualOverrideActive)
+        assertEquals("Sleep hours must be between 0 and 24.", viewModel.uiState.value.snackbarMessage)
+
+        viewModel.applyManualRecovery(weightKg = null, sleepHours = null, rhrBpm = Double.NaN, baselineRhrBpm = null)
+        runCurrent()
+        assertFalse(viewModel.uiState.value.isManualOverrideActive)
+        assertEquals("Resting heart rate must be between 25 and 220 bpm.", viewModel.uiState.value.snackbarMessage)
+
+        viewModel.applyManualRecovery(weightKg = null, sleepHours = null, rhrBpm = null, baselineRhrBpm = 250.0)
+        runCurrent()
+        assertFalse(viewModel.uiState.value.isManualOverrideActive)
+        assertEquals("Baseline resting heart rate must be between 25 and 220 bpm.", viewModel.uiState.value.snackbarMessage)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun generateCoachingNote_reusesModelStatusAndPassesNewestSetsFirst() = runTest(testDispatcher) {
+        val (viewModel, _, coach) = createViewModel(this)
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+
+        runCurrent()
+        val statusChecksAfterInit = coach.checkStatusCalls
+        viewModel.logSet(weightKg = 80.0, reps = 10, rpe = 7.0)
+        runCurrent()
+        viewModel.logSet(weightKg = 90.0, reps = 8, rpe = 8.0)
+        runCurrent()
+
+        coach.resultToReturn = CoachResult(
+            text = "Solid progression.",
+            generatedOnDevice = true,
+            modelStatus = CoachModelStatus.DOWNLOADABLE
+        )
+        viewModel.generateCoachingNote()
+        runCurrent()
+
+        assertEquals(statusChecksAfterInit, coach.checkStatusCalls)
+        assertEquals(CoachModelStatus.DOWNLOADABLE, viewModel.uiState.value.coachUiState.modelStatus)
+        assertEquals(listOf(90.0, 80.0), coach.lastRecentSets.map { it.weightKg })
+
+        viewModel.stopRestTimer()
+        collectJob.cancel()
+    }
+
+    @Test
+    fun loggedSetCount_usesExerciseSetCountsBeyondRecentSetsCap() = runTest(testDispatcher) {
+        val workoutRepo = FakeWorkoutRepository()
+        val (viewModel, _, _) = createViewModel(this, workoutRepository = workoutRepo)
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+
+        runCurrent()
+        repeat(105) { idx ->
+            workoutRepo.logSet(
+                exerciseId = "bench",
+                weightKg = 60.0,
+                reps = 8,
+                rpe = 7.0,
+                performedAtEpochMs = idx.toLong()
+            )
+        }
+        runCurrent()
+
+        assertEquals(100, viewModel.uiState.value.recentSets.size)
+        assertEquals(105, viewModel.uiState.value.loggedSetCount("bench"))
 
         collectJob.cancel()
     }
