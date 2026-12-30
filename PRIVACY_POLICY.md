@@ -61,4 +61,4 @@ You remain in full control of your data at all times:
 
 If you have questions about this Privacy Policy or LiftIQ's privacy practices, contact:
 
-- **Email:** `[YOUR_EMAIL_HERE]`
+- **Email:** `avneeshgopro@gmail.com`

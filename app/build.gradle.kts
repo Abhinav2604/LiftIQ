@@ -11,7 +11,7 @@ android {
   namespace = "com.healthapp.liftiq"
   compileSdk = 36
   defaultConfig {
-    applicationId = "com.healthapp.liftiq"
+    applicationId = "io.github.abhinav2604.liftiq"
     minSdk = 26
     targetSdk = 36
     versionCode = 1
@@ -29,22 +29,25 @@ android {
     val keyPasswordValue = keystoreProperties.getProperty("keyPassword")?.trim().orEmpty()
     val resolvedStoreFile = if (storeFilePath.isNotEmpty()) rootProject.file(storeFilePath) else null
     if (
-      resolvedStoreFile != null &&
-      resolvedStoreFile.exists() &&
-      storePasswordValue.isNotEmpty() &&
-      keyAliasValue.isNotEmpty() &&
-      keyPasswordValue.isNotEmpty()
+      resolvedStoreFile == null ||
+      !resolvedStoreFile.exists() ||
+      storePasswordValue.isEmpty() ||
+      keyAliasValue.isEmpty() ||
+      keyPasswordValue.isEmpty()
     ) {
-      signingConfigs {
-        create("release") {
-          storeFile = resolvedStoreFile
-          storePassword = storePasswordValue
-          keyAlias = keyAliasValue
-          keyPassword = keyPasswordValue
-        }
-      }
-      hasReleaseSigning = true
+      throw GradleException(
+        "Invalid keystore.properties: verify storeFile ('${storeFilePath}') exists and storePassword, keyAlias, keyPassword are non-empty."
+      )
     }
+    signingConfigs {
+      create("release") {
+        storeFile = resolvedStoreFile
+        storePassword = storePasswordValue
+        keyAlias = keyAliasValue
+        keyPassword = keyPasswordValue
+      }
+    }
+    hasReleaseSigning = true
   }
 
   buildTypes {
