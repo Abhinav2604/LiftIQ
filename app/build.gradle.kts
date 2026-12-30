@@ -10,12 +10,17 @@ plugins {
 android {
   namespace = "com.healthapp.liftiq"
   compileSdk = 36
+  val configuredVersionCode =
+    (project.findProperty("liftiqVersionCode") as String?)?.trim()?.toIntOrNull() ?: 1
+  val configuredVersionName =
+    (project.findProperty("liftiqVersionName") as String?)?.trim()?.takeIf { it.isNotEmpty() } ?: "1.0"
+
   defaultConfig {
     applicationId = "io.github.abhinav2604.liftiq"
     minSdk = 26
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = configuredVersionCode
+    versionName = configuredVersionName
   }
 
   val keystorePropertiesFile = rootProject.file("keystore.properties")

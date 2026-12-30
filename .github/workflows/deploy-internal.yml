@@ -1,0 +1,135 @@
+name: Deploy to Play Internal Testing
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Version name (optional, defaults to 1.0.<versionCode>)'
+        required: false
+        type: string
+      version_code:
+        description: 'Explicit versionCode override (optional, defaults to run_number + 1)'
+        required: false
+        type: string
+      release_status:
+        description: 'Play release status (use "draft" while app is in Play Console Draft state)'
+        required: true
+        default: 'draft'
+        type: choice
+        options:
+          - draft
+          - completed
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-internal-deploy
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Test, Build AAB & Upload to Internal Testing
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Resolve version code and version name
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          if [ -n "$INPUT_VERSION_CODE" ]; then
+            VERSION_CODE="$INPUT_VERSION_CODE"
+          else
+            VERSION_CODE="$((GITHUB_RUN_NUMBER + 1))"
+          fi
+
+          if ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]] || [ "$VERSION_CODE" -lt 1 ]; then
+            echo "::error::Invalid versionCode '$VERSION_CODE'. Must be a positive integer."
+            exit 1
+          fi
+
+          if [ -n "$INPUT_VERSION_NAME" ]; then
+            VERSION_NAME="$INPUT_VERSION_NAME"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION_NAME="${GITHUB_REF#refs/tags/v}"
+          else
+            VERSION_NAME="1.0.${VERSION_CODE}"
+          fi
+
+          echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release version: ${VERSION_NAME} (versionCode=${VERSION_CODE})"
+
+      - name: Run unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: Prepare release signing config
+        shell: bash
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for var in UPLOAD_KEYSTORE_BASE64 UPLOAD_STORE_PASSWORD UPLOAD_KEY_ALIAS UPLOAD_KEY_PASSWORD; do
+            if [ -z "${!var:-}" ]; then
+              echo "::error::Missing required GitHub Actions secret: ${var}"
+              exit 1
+            fi
+          done
+
+          printf '%s' "$UPLOAD_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > liftiq-upload.jks
+          chmod 600 liftiq-upload.jks
+
+          {
+            echo "storeFile=liftiq-upload.jks"
+            printf 'storePassword=%s\n' "$UPLOAD_STORE_PASSWORD"
+            printf 'keyAlias=%s\n' "$UPLOAD_KEY_ALIAS"
+            printf 'keyPassword=%s\n' "$UPLOAD_KEY_PASSWORD"
+          } > keystore.properties
+          chmod 600 keystore.properties
+
+      - name: Build signed release AAB
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          ./gradlew :app:bundleRelease \
+            -PliftiqVersionCode="$VERSION_CODE" \
+            -PliftiqVersionName="$VERSION_NAME" \
+            --no-daemon
+
+      - name: Upload AAB to Google Play Internal Testing
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: io.github.abhinav2604.liftiq
+          releaseFiles: app/build/outputs/bundle/release/app-release.aab
+          mappingFile: app/build/outputs/mapping/release/mapping.txt
+          track: internal
+          status: ${{ inputs.release_status || 'draft' }}
+          releaseName: v${{ steps.version.outputs.name }} (${{ steps.version.outputs.code }})
+
+      - name: Clean up signing files
+        if: always()
+        shell: bash
+        run: rm -f liftiq-upload.jks keystore.properties
