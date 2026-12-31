@@ -42,7 +42,7 @@ abstract class LiftIqDatabase : RoomDatabase() {
         private const val DATABASE_NAME = "liftiq.db"
         private const val DB_META_PREFS = "liftiq_db_meta"
         private const val KEY_SEEDED_CATALOG_VERSION = "seeded_catalog_version"
-        const val CATALOG_VERSION = 1
+        const val CATALOG_VERSION = 2
 
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -152,6 +152,9 @@ abstract class LiftIqDatabase : RoomDatabase() {
                     db.insert("exercises", SQLiteDatabase.CONFLICT_IGNORE, insertValues)
 
                     val updateValues = ContentValues().apply {
+                        put("name", exercise.name)
+                        put("muscleGroup", exercise.muscleGroup.name)
+                        put("equipment", exercise.equipment)
                         put("isCustom", 0)
                         put("movementPattern", exercise.movementPattern.name)
                         put("primaryTargets", primaryCsv)

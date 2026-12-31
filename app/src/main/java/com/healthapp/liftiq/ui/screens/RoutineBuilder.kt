@@ -182,26 +182,11 @@ fun RoutineBuilderDialog(
     val selectedIds = remember(draftSnapshot) {
         draftSnapshot.map { it.exerciseId }.toSet()
     }
-    val patternToExerciseName = remember(draftExercises) {
-        val map = mutableMapOf<MovementPattern, String>()
-        for (exercise in draftExercises) {
-            if (exercise.movementPattern != MovementPattern.OTHER) {
-                map.putIfAbsent(exercise.movementPattern, exercise.name)
-            }
-        }
-        map
-    }
-    val overlapWarnings = remember(exercises, selectedIds, patternToExerciseName) {
-        buildMap {
-            exercises.forEach { candidate ->
-                if (candidate.id !in selectedIds && candidate.movementPattern != MovementPattern.OTHER) {
-                    val matchName = patternToExerciseName[candidate.movementPattern]
-                    if (matchName != null) {
-                        put(candidate.id, "Same movement as $matchName")
-                    }
-                }
-            }
-        }
+    val overlapWarnings = remember(analyzer, draftExercises, exercises) {
+        analyzer.overlapWarningsFor(
+            existing = draftExercises,
+            candidates = exercises
+        )
     }
     val overlaps = remember(draftExercises, exercises) {
         analyzer.findOverlaps(draftExercises, exercises)

@@ -62,7 +62,7 @@ object StarterExercises {
             group = MuscleGroup.CHEST,
             equipment = "Cable",
             pattern = MovementPattern.CHEST_FLY,
-            primary = listOf(TargetMuscle.MID_CHEST, TargetMuscle.LOWER_CHEST),
+            primary = listOf(TargetMuscle.MID_CHEST),
             secondary = listOf(TargetMuscle.FRONT_DELTS),
             emphasis = "Chest isolation through a full stretch",
             instructions = listOf(
@@ -93,9 +93,9 @@ object StarterExercises {
             name = "Decline Bench Press",
             group = MuscleGroup.CHEST,
             equipment = "Barbell",
-            pattern = MovementPattern.HORIZONTAL_PUSH,
+            pattern = MovementPattern.DECLINE_PUSH,
             primary = listOf(TargetMuscle.LOWER_CHEST),
-            secondary = listOf(TargetMuscle.MID_CHEST, TargetMuscle.TRICEPS),
+            secondary = listOf(TargetMuscle.MID_CHEST, TargetMuscle.TRICEPS, TargetMuscle.FRONT_DELTS),
             emphasis = "Lower chest pressing with reduced shoulder stress",
             instructions = listOf(
                 "Lock your ankles under the decline bench pads and lie back with shoulder blades pulled together.",
@@ -125,7 +125,7 @@ object StarterExercises {
             name = "Chest Dips",
             group = MuscleGroup.CHEST,
             equipment = "Bodyweight",
-            pattern = MovementPattern.HORIZONTAL_PUSH,
+            pattern = MovementPattern.DECLINE_PUSH,
             primary = listOf(TargetMuscle.LOWER_CHEST),
             secondary = listOf(TargetMuscle.MID_CHEST, TargetMuscle.TRICEPS, TargetMuscle.FRONT_DELTS),
             emphasis = "Lower chest stretch under bodyweight load",
@@ -210,7 +210,7 @@ object StarterExercises {
             equipment = "Cable",
             pattern = MovementPattern.VERTICAL_PULL,
             primary = listOf(TargetMuscle.LATS),
-            secondary = listOf(TargetMuscle.BICEPS),
+            secondary = listOf(TargetMuscle.BICEPS, TargetMuscle.UPPER_BACK),
             emphasis = "Lat width with scalable load",
             instructions = listOf(
                 "Sit with thighs locked under the pad and grip the bar just outside shoulder width.",
@@ -226,7 +226,7 @@ object StarterExercises {
             equipment = "Barbell",
             pattern = MovementPattern.HORIZONTAL_PULL,
             primary = listOf(TargetMuscle.UPPER_BACK, TargetMuscle.LATS),
-            secondary = listOf(TargetMuscle.REAR_DELTS, TargetMuscle.BICEPS),
+            secondary = listOf(TargetMuscle.REAR_DELTS, TargetMuscle.BICEPS, TargetMuscle.LOWER_BACK),
             emphasis = "Mid-back thickness, heavy loading",
             instructions = listOf(
                 "Hinge at the hips with a flat back until your torso is around 45 degrees and grip just outside legs.",
@@ -242,7 +242,7 @@ object StarterExercises {
             equipment = "Dumbbell",
             pattern = MovementPattern.HORIZONTAL_PULL,
             primary = listOf(TargetMuscle.UPPER_BACK),
-            secondary = listOf(TargetMuscle.REAR_DELTS, TargetMuscle.LATS),
+            secondary = listOf(TargetMuscle.REAR_DELTS, TargetMuscle.LATS, TargetMuscle.BICEPS),
             emphasis = "Mid-back & rhomboids without lower-back strain",
             instructions = listOf(
                 "Lie chest-down on a 30-to-45-degree incline bench holding dumbbells hanging straight below you.",
@@ -258,7 +258,7 @@ object StarterExercises {
             equipment = "Cable",
             pattern = MovementPattern.HORIZONTAL_PULL,
             primary = listOf(TargetMuscle.UPPER_BACK, TargetMuscle.LATS),
-            secondary = listOf(TargetMuscle.BICEPS),
+            secondary = listOf(TargetMuscle.BICEPS, TargetMuscle.REAR_DELTS),
             emphasis = "Mid-back thickness with constant tension",
             instructions = listOf(
                 "Sit upright with knees slightly bent, feet braced on the platform, and grab the handle.",
@@ -273,8 +273,8 @@ object StarterExercises {
             group = MuscleGroup.BACK,
             equipment = "Barbell",
             pattern = MovementPattern.HIP_HINGE,
-            primary = listOf(TargetMuscle.LOWER_BACK, TargetMuscle.GLUTES, TargetMuscle.HAMSTRINGS),
-            secondary = listOf(TargetMuscle.TRAPS, TargetMuscle.FOREARMS),
+            primary = listOf(TargetMuscle.GLUTES, TargetMuscle.HAMSTRINGS, TargetMuscle.LOWER_BACK),
+            secondary = listOf(TargetMuscle.TRAPS, TargetMuscle.LATS, TargetMuscle.QUADS, TargetMuscle.FOREARMS),
             emphasis = "Posterior chain: erectors, glutes, hamstrings",
             instructions = listOf(
                 "Stand with midfoot under the bar, hinge down to grip outside your knees, and flatten your back.",
@@ -290,7 +290,7 @@ object StarterExercises {
             equipment = "Barbell",
             pattern = MovementPattern.HORIZONTAL_PULL,
             primary = listOf(TargetMuscle.UPPER_BACK, TargetMuscle.LATS),
-            secondary = listOf(TargetMuscle.BICEPS, TargetMuscle.LOWER_BACK),
+            secondary = listOf(TargetMuscle.BICEPS, TargetMuscle.LOWER_BACK, TargetMuscle.REAR_DELTS),
             emphasis = "Heavy mid-back density with neutral grip",
             instructions = listOf(
                 "Straddle the bar or landmine handle, hinge hips back with a flat spine, and brace your core.",
@@ -306,7 +306,7 @@ object StarterExercises {
             equipment = "Dumbbell",
             pattern = MovementPattern.HORIZONTAL_PULL,
             primary = listOf(TargetMuscle.LATS, TargetMuscle.UPPER_BACK),
-            secondary = listOf(TargetMuscle.BICEPS, TargetMuscle.REAR_DELTS),
+            secondary = listOf(TargetMuscle.BICEPS, TargetMuscle.REAR_DELTS, TargetMuscle.OBLIQUES),
             emphasis = "Unilateral lat & mid-back work with anti-rotation",
             instructions = listOf(
                 "Brace one hand and knee on a bench (or hand on a rack) with a flat back and dumbbell hanging down.",
@@ -322,7 +322,7 @@ object StarterExercises {
             equipment = "Bodyweight",
             pattern = MovementPattern.HORIZONTAL_PULL,
             primary = listOf(TargetMuscle.UPPER_BACK),
-            secondary = listOf(TargetMuscle.LATS, TargetMuscle.BICEPS, TargetMuscle.REAR_DELTS),
+            secondary = listOf(TargetMuscle.LATS, TargetMuscle.BICEPS, TargetMuscle.REAR_DELTS, TargetMuscle.ABS),
             emphasis = "Bodyweight horizontal pull & scapular control",
             instructions = listOf(
                 "Set a bar around waist height, hang underneath with body straight, and grip slightly outside shoulders.",
@@ -337,8 +337,8 @@ object StarterExercises {
             group = MuscleGroup.BACK,
             equipment = "Barbell",
             pattern = MovementPattern.HIP_HINGE,
-            primary = listOf(TargetMuscle.LOWER_BACK, TargetMuscle.TRAPS, TargetMuscle.UPPER_BACK),
-            secondary = listOf(TargetMuscle.GLUTES, TargetMuscle.HAMSTRINGS, TargetMuscle.FOREARMS),
+            primary = listOf(TargetMuscle.GLUTES, TargetMuscle.HAMSTRINGS, TargetMuscle.LOWER_BACK),
+            secondary = listOf(TargetMuscle.TRAPS, TargetMuscle.UPPER_BACK, TargetMuscle.FOREARMS),
             emphasis = "Heavy upper-back & deadlift lockout overload",
             instructions = listOf(
                 "Set safety pins just below or at knee height and hinge down with a neutral spine to grip the bar.",
@@ -352,7 +352,7 @@ object StarterExercises {
             name = "Straight-Arm Pulldown",
             group = MuscleGroup.BACK,
             equipment = "Cable",
-            pattern = MovementPattern.VERTICAL_PULL,
+            pattern = MovementPattern.LAT_PULLOVER,
             primary = listOf(TargetMuscle.LATS),
             secondary = listOf(TargetMuscle.TRICEPS, TargetMuscle.ABS),
             emphasis = "Pure lat isolation without biceps fatigue",
@@ -385,7 +385,7 @@ object StarterExercises {
             group = MuscleGroup.BACK,
             equipment = "Bodyweight",
             pattern = MovementPattern.HIP_HINGE,
-            primary = listOf(TargetMuscle.LOWER_BACK, TargetMuscle.GLUTES),
+            primary = listOf(TargetMuscle.GLUTES, TargetMuscle.LOWER_BACK),
             secondary = listOf(TargetMuscle.HAMSTRINGS),
             emphasis = "Spinal erector endurance & glute-hamstring hinge",
             instructions = listOf(
@@ -405,7 +405,7 @@ object StarterExercises {
             equipment = "Barbell",
             pattern = MovementPattern.SQUAT,
             primary = listOf(TargetMuscle.QUADS, TargetMuscle.GLUTES),
-            secondary = listOf(TargetMuscle.LOWER_BACK),
+            secondary = listOf(TargetMuscle.LOWER_BACK, TargetMuscle.ADDUCTORS, TargetMuscle.ABS, TargetMuscle.UPPER_BACK),
             emphasis = "Quads & glutes, whole-body strength",
             instructions = listOf(
                 "Rest the bar solidly across your upper back, stand about shoulder width, and take a big bracing breath.",
@@ -437,7 +437,7 @@ object StarterExercises {
             equipment = "Barbell",
             pattern = MovementPattern.HIP_HINGE,
             primary = listOf(TargetMuscle.HAMSTRINGS, TargetMuscle.GLUTES),
-            secondary = listOf(TargetMuscle.LOWER_BACK),
+            secondary = listOf(TargetMuscle.LOWER_BACK, TargetMuscle.FOREARMS),
             emphasis = "Hamstrings & glutes in the lengthened position",
             instructions = listOf(
                 "Stand tall holding the bar against your thighs with soft knees and shoulders pulled back.",
@@ -453,7 +453,7 @@ object StarterExercises {
             equipment = "Dumbbell",
             pattern = MovementPattern.LUNGE,
             primary = listOf(TargetMuscle.QUADS, TargetMuscle.GLUTES),
-            secondary = emptyList(),
+            secondary = listOf(TargetMuscle.ADDUCTORS, TargetMuscle.HAMSTRINGS, TargetMuscle.ABS, TargetMuscle.OBLIQUES),
             emphasis = "Unilateral quads & glutes, fixes imbalances",
             instructions = listOf(
                 "Hold dumbbells at your sides and rest the top of your back foot on a bench behind you.",
@@ -464,7 +464,7 @@ object StarterExercises {
         ),
         exercise(
             id = "leg_curl",
-            name = "Leg Curl",
+            name = "Lying Leg Curl",
             group = MuscleGroup.LEGS,
             equipment = "Machine",
             pattern = MovementPattern.KNEE_FLEXION,
@@ -517,7 +517,7 @@ object StarterExercises {
             equipment = "Barbell",
             pattern = MovementPattern.SQUAT,
             primary = listOf(TargetMuscle.QUADS),
-            secondary = listOf(TargetMuscle.GLUTES, TargetMuscle.UPPER_BACK, TargetMuscle.ABS),
+            secondary = listOf(TargetMuscle.GLUTES, TargetMuscle.UPPER_BACK, TargetMuscle.ABS, TargetMuscle.ADDUCTORS),
             emphasis = "Quad-dominant upright squat with heavy core demand",
             instructions = listOf(
                 "Rest the bar across your front shoulders with elbows high using a clean or crossed-arm grip.",
@@ -568,7 +568,7 @@ object StarterExercises {
             secondary = listOf(TargetMuscle.HAMSTRINGS),
             emphasis = "Peak glute loading in the shortened position",
             instructions = listOf(
-                "Rest your upper back across a bench with a padded barbell over your hips and knees bent at 90 degrees.",
+                "Rest upper back on a bench with a padded bar over your hips so shins sit vertical at the top.",
                 "Tuck your chin slightly and drive through your heels until hips align straight with shoulders and knees.",
                 "Squeeze your glutes hard for a full second at the top, then lower smoothly under control.",
                 "Don't arch your lower back at lockout — finish with a subtle posterior pelvic tilt."
@@ -580,8 +580,8 @@ object StarterExercises {
             group = MuscleGroup.LEGS,
             equipment = "Barbell",
             pattern = MovementPattern.HIP_HINGE,
-            primary = listOf(TargetMuscle.GLUTES, TargetMuscle.HAMSTRINGS, TargetMuscle.ADDUCTORS),
-            secondary = listOf(TargetMuscle.QUADS, TargetMuscle.LOWER_BACK, TargetMuscle.TRAPS),
+            primary = listOf(TargetMuscle.GLUTES, TargetMuscle.QUADS, TargetMuscle.ADDUCTORS),
+            secondary = listOf(TargetMuscle.HAMSTRINGS, TargetMuscle.LOWER_BACK, TargetMuscle.TRAPS, TargetMuscle.FOREARMS),
             emphasis = "Wide-stance hinge targeting glutes & inner thighs",
             instructions = listOf(
                 "Set a wide stance with toes angled out, grip the bar inside your knees, and wedge hips close.",
@@ -602,7 +602,7 @@ object StarterExercises {
             instructions = listOf(
                 "Hold dumbbells at your sides and stand tall with core braced and gaze straight ahead.",
                 "Step forward smoothly and lower until your back knee lightly kisses the floor.",
-                "Drive through the front heel to pull your back leg forward into the next stride.",
+                "Drive through your front mid-foot to rise and step smoothly into the next stride.",
                 "Don't walk on a tightrope — keep feet hip-width apart for steady balance."
             )
         ),
@@ -613,11 +613,11 @@ object StarterExercises {
             equipment = "Dumbbell",
             pattern = MovementPattern.LUNGE,
             primary = listOf(TargetMuscle.QUADS, TargetMuscle.GLUTES),
-            secondary = listOf(TargetMuscle.CALVES),
+            secondary = listOf(TargetMuscle.ADDUCTORS, TargetMuscle.HAMSTRINGS, TargetMuscle.ABS),
             emphasis = "Unilateral drive with minimal lower-back load",
             instructions = listOf(
                 "Stand facing a sturdy knee-high box holding dumbbells and plant one full foot on top.",
-                "Lean slightly over the working leg and drive straight through that heel to stand tall.",
+                "Lean slightly over the working leg and drive straight through your whole foot to stand tall.",
                 "Lower your trailing foot slowly back to the floor without dropping heavily onto it.",
                 "Avoid pushing off hard with your back toes — let the top leg do the work."
             )
@@ -645,7 +645,7 @@ object StarterExercises {
             equipment = "Bodyweight",
             pattern = MovementPattern.KNEE_FLEXION,
             primary = listOf(TargetMuscle.HAMSTRINGS),
-            secondary = listOf(TargetMuscle.GLUTES),
+            secondary = listOf(TargetMuscle.GLUTES, TargetMuscle.ABS),
             emphasis = "High-tension eccentric hamstring strength",
             instructions = listOf(
                 "Kneel on a padded surface with ankles anchored firmly and hips extended straight above your knees.",
@@ -666,7 +666,7 @@ object StarterExercises {
             instructions = listOf(
                 "Sit with balls of your feet on the footplate and lower the knee pad snugly onto your lower thighs.",
                 "Release the lever and drop your heels slowly into a deep stretch at the bottom.",
-                "Pause for a beat, then drive up high onto your toes and squeeze firmly.",
+                "Pause for a beat, then drive up high onto the balls of your feet and squeeze firmly.",
                 "Avoid pulsing quickly — full slow ranges build better calf strength and stability."
             )
         ),
@@ -677,7 +677,7 @@ object StarterExercises {
             equipment = "Kettlebell",
             pattern = MovementPattern.HIP_HINGE,
             primary = listOf(TargetMuscle.GLUTES, TargetMuscle.HAMSTRINGS),
-            secondary = listOf(TargetMuscle.LOWER_BACK, TargetMuscle.ABS),
+            secondary = listOf(TargetMuscle.LOWER_BACK, TargetMuscle.ABS, TargetMuscle.FOREARMS),
             emphasis = "Explosive hip power & posterior conditioning",
             instructions = listOf(
                 "Stand slightly behind the bell with feet wider than shoulders, hinge back, and grip firmly.",
@@ -726,7 +726,7 @@ object StarterExercises {
             name = "Face Pull",
             group = MuscleGroup.SHOULDERS,
             equipment = "Cable",
-            pattern = MovementPattern.REAR_DELT_FLY,
+            pattern = MovementPattern.EXTERNAL_ROTATION_PULL,
             primary = listOf(TargetMuscle.REAR_DELTS),
             secondary = listOf(TargetMuscle.UPPER_BACK, TargetMuscle.TRAPS),
             emphasis = "Rear delts & shoulder health",
@@ -743,8 +743,8 @@ object StarterExercises {
             group = MuscleGroup.SHOULDERS,
             equipment = "Dumbbell",
             pattern = MovementPattern.VERTICAL_PUSH,
-            primary = listOf(TargetMuscle.FRONT_DELTS, TargetMuscle.SIDE_DELTS),
-            secondary = listOf(TargetMuscle.TRICEPS),
+            primary = listOf(TargetMuscle.FRONT_DELTS),
+            secondary = listOf(TargetMuscle.SIDE_DELTS, TargetMuscle.TRICEPS),
             emphasis = "Front & side delts through rotating range",
             instructions = listOf(
                 "Sit tall on an upright bench holding dumbbells in front of your face with palms turned toward you.",
@@ -806,7 +806,7 @@ object StarterExercises {
             name = "Upright Row",
             group = MuscleGroup.SHOULDERS,
             equipment = "Barbell",
-            pattern = MovementPattern.SHOULDER_ABDUCTION,
+            pattern = MovementPattern.UPRIGHT_PULL,
             primary = listOf(TargetMuscle.SIDE_DELTS, TargetMuscle.TRAPS),
             secondary = listOf(TargetMuscle.BICEPS),
             emphasis = "Side delts & upper traps in one pull",
@@ -859,7 +859,7 @@ object StarterExercises {
             equipment = "Barbell",
             pattern = MovementPattern.ELBOW_FLEXION,
             primary = listOf(TargetMuscle.BICEPS),
-            secondary = listOf(TargetMuscle.FOREARMS),
+            secondary = listOf(TargetMuscle.BRACHIALIS, TargetMuscle.FOREARMS),
             emphasis = "Biceps mass",
             instructions = listOf(
                 "Stand tall holding the bar underhand at shoulder width with elbows pinned near your ribs.",
@@ -923,7 +923,7 @@ object StarterExercises {
             equipment = "Dumbbell",
             pattern = MovementPattern.ELBOW_FLEXION,
             primary = listOf(TargetMuscle.BICEPS),
-            secondary = listOf(TargetMuscle.FOREARMS),
+            secondary = listOf(TargetMuscle.BRACHIALIS, TargetMuscle.FOREARMS),
             emphasis = "Biceps long head from a deep stretch",
             instructions = listOf(
                 "Set an incline bench to about 45 degrees and let arms hang straight behind your torso.",
@@ -939,10 +939,10 @@ object StarterExercises {
             equipment = "Barbell",
             pattern = MovementPattern.ELBOW_FLEXION,
             primary = listOf(TargetMuscle.BICEPS),
-            secondary = listOf(TargetMuscle.BRACHIALIS),
+            secondary = listOf(TargetMuscle.BRACHIALIS, TargetMuscle.FOREARMS),
             emphasis = "Strict biceps isolation with zero body swing",
             instructions = listOf(
-                "Adjust seat height so your armpits rest snugly atop the pad with backs of arms flat against it.",
+                "Grip underhand with armpits snug atop the pad and backs of your upper arms resting flat.",
                 "Lower the bar under control almost to full extension while keeping shoulders settled down.",
                 "Curl smoothly back up toward your chin without pulling elbows off the pad.",
                 "Don't bounce abruptly at the bottom — stop gently before locking elbows under heavy load."
@@ -955,7 +955,7 @@ object StarterExercises {
             equipment = "Cable",
             pattern = MovementPattern.ELBOW_FLEXION,
             primary = listOf(TargetMuscle.BICEPS),
-            secondary = listOf(TargetMuscle.FOREARMS),
+            secondary = listOf(TargetMuscle.BRACHIALIS, TargetMuscle.FOREARMS),
             emphasis = "Biceps with constant cable tension",
             instructions = listOf(
                 "Attach a straight or EZ bar to a low pulley, step back slightly, and pin elbows to your ribs.",
@@ -987,7 +987,7 @@ object StarterExercises {
             equipment = "Band",
             pattern = MovementPattern.ELBOW_FLEXION,
             primary = listOf(TargetMuscle.BICEPS),
-            secondary = listOf(TargetMuscle.FOREARMS),
+            secondary = listOf(TargetMuscle.BRACHIALIS, TargetMuscle.FOREARMS),
             emphasis = "Accommodating-resistance biceps curl anywhere",
             instructions = listOf(
                 "Stand on the center of a resistance band with feet hip-width apart and grip underhand.",
@@ -1008,7 +1008,7 @@ object StarterExercises {
             instructions = listOf(
                 "Lie flat on a bench holding a barbell overhead with hands shoulder-width and arms tilted slightly back.",
                 "Bend only at the elbows to lower the bar smoothly past your forehead toward the bench.",
-                "Extend back up cleanly until arms lock over your upper chest without flaring elbows wide.",
+                "Extend back up cleanly while keeping your upper arms angled slightly back to hold tension.",
                 "Control the descent tightly and keep upper arms locked at one angle."
             )
         ),
@@ -1019,7 +1019,7 @@ object StarterExercises {
             equipment = "Dumbbell",
             pattern = MovementPattern.ELBOW_EXTENSION,
             primary = listOf(TargetMuscle.TRICEPS),
-            secondary = emptyList(),
+            secondary = listOf(TargetMuscle.REAR_DELTS),
             emphasis = "Peak shortened triceps squeeze with light load",
             instructions = listOf(
                 "Hinge forward with a flat back and lift your upper arms parallel to the floor beside your ribs.",
@@ -1033,7 +1033,7 @@ object StarterExercises {
             name = "Close-Grip Bench Press",
             group = MuscleGroup.ARMS,
             equipment = "Barbell",
-            pattern = MovementPattern.HORIZONTAL_PUSH,
+            pattern = MovementPattern.COMPOUND_TRICEPS,
             primary = listOf(TargetMuscle.TRICEPS),
             secondary = listOf(TargetMuscle.MID_CHEST, TargetMuscle.FRONT_DELTS),
             emphasis = "Heavy compound pressing for triceps mass",
@@ -1049,7 +1049,7 @@ object StarterExercises {
             name = "Triceps Dips",
             group = MuscleGroup.ARMS,
             equipment = "Bodyweight",
-            pattern = MovementPattern.HORIZONTAL_PUSH,
+            pattern = MovementPattern.COMPOUND_TRICEPS,
             primary = listOf(TargetMuscle.TRICEPS),
             secondary = listOf(TargetMuscle.LOWER_CHEST, TargetMuscle.FRONT_DELTS),
             emphasis = "Bodyweight compound lockout strength",
@@ -1086,7 +1086,7 @@ object StarterExercises {
             equipment = "Bodyweight",
             pattern = MovementPattern.ANTI_EXTENSION,
             primary = listOf(TargetMuscle.ABS),
-            secondary = listOf(TargetMuscle.OBLIQUES),
+            secondary = listOf(TargetMuscle.OBLIQUES, TargetMuscle.GLUTES),
             emphasis = "Core bracing / anti-extension",
             instructions = listOf(
                 "Set forearms flat with elbows directly under shoulders and extend legs straight behind you.",
@@ -1118,13 +1118,13 @@ object StarterExercises {
             equipment = "Bodyweight",
             pattern = MovementPattern.CORE_FLEXION,
             primary = listOf(TargetMuscle.ABS),
-            secondary = listOf(TargetMuscle.OBLIQUES),
-            emphasis = "Loaded bodyweight spinal flexion & grip",
+            secondary = listOf(TargetMuscle.OBLIQUES, TargetMuscle.FOREARMS),
+            emphasis = "Hanging spinal flexion & grip",
             instructions = listOf(
                 "Hang from a pull-up bar with shoulders active and legs together directly beneath you.",
                 "Raise straight or slightly bent legs while curling your pelvis up toward your ribs.",
                 "Lower slowly back to a dead hang without swinging forward or backward.",
-                "Avoid stopping at a hip hinge — tilting the pelvis upward truly engages your abs."
+                "Avoid stopping at hip flexion — tilting your pelvis upward truly engages your abs."
             )
         ),
         exercise(
@@ -1135,7 +1135,7 @@ object StarterExercises {
             pattern = MovementPattern.ANTI_EXTENSION,
             primary = listOf(TargetMuscle.ABS),
             secondary = listOf(TargetMuscle.LATS, TargetMuscle.OBLIQUES),
-            emphasis = "High-tension lengthened anti-extension",
+            emphasis = "High-tension long-lever anti-extension",
             instructions = listOf(
                 "Kneel on a pad holding the wheel beneath your shoulders with glutes squeezed and ribs tucked.",
                 "Roll forward smoothly while keeping your spine neutral until you reach your controllable limit.",
@@ -1180,7 +1180,7 @@ object StarterExercises {
             name = "Side Plank",
             group = MuscleGroup.CORE,
             equipment = "Bodyweight",
-            pattern = MovementPattern.ANTI_ROTATION,
+            pattern = MovementPattern.ANTI_LATERAL_FLEXION,
             primary = listOf(TargetMuscle.OBLIQUES),
             secondary = listOf(TargetMuscle.ABS, TargetMuscle.GLUTES),
             emphasis = "Lateral core bracing & hip stability",
@@ -1202,7 +1202,7 @@ object StarterExercises {
             emphasis = "Rotational oblique endurance",
             instructions = listOf(
                 "Sit tall with knees bent and feet anchored (or lightly raised), leaning back slightly.",
-                "Keep your spine long and rotate your whole torso smoothly side to side with hands clasped.",
+                "Keep your spine long and rotate your torso smoothly side to side with hands clasped or a light weight.",
                 "Pause briefly on each side before twisting across to the opposite hip.",
                 "Move your ribcage rather than waving only your arms left and right."
             )
@@ -1214,7 +1214,7 @@ object StarterExercises {
             equipment = "Dumbbell",
             pattern = MovementPattern.CARRY,
             primary = listOf(TargetMuscle.ABS, TargetMuscle.FOREARMS, TargetMuscle.TRAPS),
-            secondary = listOf(TargetMuscle.OBLIQUES, TargetMuscle.GLUTES),
+            secondary = listOf(TargetMuscle.OBLIQUES, TargetMuscle.GLUTES, TargetMuscle.UPPER_BACK, TargetMuscle.LOWER_BACK),
             emphasis = "Loaded walking brace, grip & upper-back endurance",
             instructions = listOf(
                 "Hinge down with a flat back to pick up a heavy dumbbell in each hand at your sides.",
@@ -1230,7 +1230,7 @@ object StarterExercises {
             equipment = "Cable",
             pattern = MovementPattern.ROTATION,
             primary = listOf(TargetMuscle.OBLIQUES),
-            secondary = listOf(TargetMuscle.ABS, TargetMuscle.FRONT_DELTS),
+            secondary = listOf(TargetMuscle.ABS, TargetMuscle.LATS, TargetMuscle.GLUTES),
             emphasis = "Controlled diagonal rotation across the trunk",
             instructions = listOf(
                 "Stand sideways to a high pulley with feet wider than shoulders and grip the handle with both hands.",

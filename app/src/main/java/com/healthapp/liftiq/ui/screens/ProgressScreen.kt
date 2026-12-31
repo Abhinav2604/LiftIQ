@@ -58,6 +58,7 @@ import com.healthapp.liftiq.domain.catalog.StarterExercises
 import com.healthapp.liftiq.domain.model.CompletedWorkout
 import com.healthapp.liftiq.domain.model.Exercise
 import com.healthapp.liftiq.domain.model.ExerciseRecommendation
+import com.healthapp.liftiq.domain.model.MovementPattern
 import com.healthapp.liftiq.domain.model.MuscleGroup
 import com.healthapp.liftiq.domain.model.ProgressTimeframe
 import com.healthapp.liftiq.domain.model.ReadinessState
@@ -543,7 +544,10 @@ private fun MuscleGroupDrillDownContent(
         exerciseBreakdowns.sumOf { it.volumeKg }
     }
     val distinctPatterns = remember(exerciseBreakdowns) {
-        exerciseBreakdowns.map { it.exercise.movementPattern }.distinct()
+        exerciseBreakdowns
+            .map { it.exercise.movementPattern }
+            .filter { it != MovementPattern.OTHER }
+            .distinct()
     }
 
     LazyColumn(

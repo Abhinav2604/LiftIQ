@@ -3,6 +3,7 @@ package com.healthapp.liftiq.domain
 import com.healthapp.liftiq.domain.catalog.StarterExercises
 import com.healthapp.liftiq.domain.model.MovementPattern
 import com.healthapp.liftiq.domain.model.MuscleGroup
+import com.healthapp.liftiq.domain.model.TargetMuscle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -131,5 +132,41 @@ class StarterExercisesTest {
             "Missing original ids: ${expectedOriginalIds - actualIds}",
             actualIds.containsAll(expectedOriginalIds)
         )
+    }
+
+    @Test
+    fun catalog_everyExercisePatternIsInComplementsForItsMuscleGroup() {
+        catalog.forEach { exercise ->
+            val allowedPatterns = MovementPattern.complementsFor(exercise.muscleGroup)
+            assertTrue(
+                "${exercise.id} has pattern ${exercise.movementPattern} which is not in complementsFor(${exercise.muscleGroup}): $allowedPatterns",
+                exercise.movementPattern in allowedPatterns
+            )
+        }
+    }
+
+    @Test
+    fun catalog_tier1MovementPatternClassifications() {
+        val byId = catalog.associateBy { it.id }
+
+        assertEquals(MovementPattern.DECLINE_PUSH, byId.getValue("chest_dips").movementPattern)
+        assertEquals(MovementPattern.DECLINE_PUSH, byId.getValue("decline_bench_press").movementPattern)
+        assertEquals(MovementPattern.COMPOUND_TRICEPS, byId.getValue("triceps_dips").movementPattern)
+        assertEquals(MovementPattern.COMPOUND_TRICEPS, byId.getValue("close_grip_bench_press").movementPattern)
+        assertEquals(MovementPattern.LAT_PULLOVER, byId.getValue("straight_arm_pulldown").movementPattern)
+        assertEquals(MovementPattern.UPRIGHT_PULL, byId.getValue("upright_row").movementPattern)
+        assertEquals(MovementPattern.EXTERNAL_ROTATION_PULL, byId.getValue("face_pull").movementPattern)
+        assertEquals(MovementPattern.ANTI_LATERAL_FLEXION, byId.getValue("side_plank").movementPattern)
+    }
+
+    @Test
+    fun catalog_tier3TargetAndNamingFixes() {
+        val byId = catalog.associateBy { it.id }
+
+        assertEquals(listOf(TargetMuscle.MID_CHEST), byId.getValue("cable_fly").primaryTargets)
+        assertFalse(TargetMuscle.FRONT_DELTS in byId.getValue("cable_woodchop").secondaryTargets)
+        assertFalse(TargetMuscle.CALVES in byId.getValue("step_up").secondaryTargets)
+        assertTrue(byId.getValue("bulgarian_split_squat").secondaryTargets.isNotEmpty())
+        assertEquals("Lying Leg Curl", byId.getValue("leg_curl").name)
     }
 }

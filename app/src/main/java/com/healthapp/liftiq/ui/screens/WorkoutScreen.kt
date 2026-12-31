@@ -91,13 +91,13 @@ import com.healthapp.liftiq.data.timer.RestTimerState
 import com.healthapp.liftiq.domain.catalog.StarterExercises
 import com.healthapp.liftiq.domain.model.Exercise
 import com.healthapp.liftiq.domain.model.ExerciseRecommendation
-import com.healthapp.liftiq.domain.model.MovementPattern
 import com.healthapp.liftiq.domain.model.ReadinessState
 import com.healthapp.liftiq.domain.model.Routine
 import com.healthapp.liftiq.domain.model.RoutineExercise
 import com.healthapp.liftiq.domain.model.RoutineSetTemplate
 import com.healthapp.liftiq.domain.model.WorkoutSession
 import com.healthapp.liftiq.domain.model.WorkoutSet
+import com.healthapp.liftiq.domain.usecase.MovementVarietyAnalyzer
 import com.healthapp.liftiq.ui.components.CustomExerciseDraft
 import com.healthapp.liftiq.ui.components.ExerciseCarouselSheet
 import com.healthapp.liftiq.ui.components.ExerciseDetailSheet
@@ -426,26 +426,15 @@ fun WorkoutScreen(
     // Exercise Picker Sheet (Active workout mode)
     if (showWorkoutExercisePicker && activeSession != null) {
         val activeIds = uiState.activeWorkoutExerciseIds.toSet()
-        val patternToName = remember(uiState.activeWorkoutExerciseIds, exerciseLookup) {
-            val map = mutableMapOf<MovementPattern, String>()
-            uiState.activeWorkoutExerciseIds.forEach { id ->
-                val ex = exerciseLookup[id]
-                if (ex != null && ex.movementPattern != MovementPattern.OTHER) {
-                    map.putIfAbsent(ex.movementPattern, ex.name)
-                }
-            }
-            map
+        val varietyAnalyzer = remember { MovementVarietyAnalyzer() }
+        val activeExercises = remember(uiState.activeWorkoutExerciseIds, exerciseLookup) {
+            uiState.activeWorkoutExerciseIds.mapNotNull { exerciseLookup[it] }
         }
-        val overlapWarnings = remember(uiState.exercises, activeIds, patternToName) {
-            buildMap {
-                uiState.exercises.forEach { candidate ->
-                    if (candidate.id !in activeIds && candidate.movementPattern != MovementPattern.OTHER) {
-                        patternToName[candidate.movementPattern]?.let { name ->
-                            put(candidate.id, "Same movement as $name")
-                        }
-                    }
-                }
-            }
+        val overlapWarnings = remember(varietyAnalyzer, activeExercises, uiState.exercises) {
+            varietyAnalyzer.overlapWarningsFor(
+                existing = activeExercises,
+                candidates = uiState.exercises
+            )
         }
         ExerciseCarouselSheet(
             mode = ExercisePickerMode.PICK_FOR_WORKOUT,

@@ -597,43 +597,6 @@ class LiftIqViewModelTest {
     }
 
     @Test
-    fun liveSession_selectingSimilarMovementTriggersOverlapAndDifferentPatternClearsIt() =
-        runTest(testDispatcher) {
-            val (viewModel, _, _) = createViewModel(this, initialExercises = StarterExercises.all)
-            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-                viewModel.uiState.collect {}
-            }
-
-            runCurrent()
-            viewModel.startSession("Pull Session")
-            runCurrent()
-
-            viewModel.selectExercise("barbell_row")
-            runCurrent()
-            viewModel.logSet(weightKg = 70.0, reps = 8, rpe = 8.0)
-            runCurrent()
-
-            // Still on barbell_row — should not flag itself
-            assertNull(viewModel.uiState.value.selectedExerciseOverlap)
-
-            // Switch to another horizontal pull -> overlap should trigger
-            viewModel.selectExercise("seated_cable_row")
-            runCurrent()
-            val overlap = viewModel.uiState.value.selectedExerciseOverlap
-            assertNotNull(overlap)
-            assertEquals(MovementPattern.HORIZONTAL_PULL, overlap!!.pattern)
-            assertEquals("Barbell Row", viewModel.uiState.value.similarInSession["seated_cable_row"])
-
-            // Switch to a vertical pull -> overlap clears
-            viewModel.selectExercise("lat_pulldown")
-            runCurrent()
-            assertNull(viewModel.uiState.value.selectedExerciseOverlap)
-
-            viewModel.stopRestTimer()
-            collectJob.cancel()
-        }
-
-    @Test
     fun addCustomExercise_preservesCleanedInstructions_selectsExercise_andInvokesOnCreated() =
         runTest(testDispatcher) {
             val (viewModel, _, _) = createViewModel(this)

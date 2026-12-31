@@ -108,4 +108,145 @@ class MovementVarietyAnalyzerTest {
             assertTrue("${exercise.id} should have >=1 primary target", exercise.primaryTargets.isNotEmpty())
         }
     }
+
+    @Test
+    fun declinePush_dipsDoNotOverlapBenchPress_butOverlapDeclineBenchPress() {
+        assertTrue(
+            analyzer.findOverlaps(listOf(ex("bench_press"), ex("chest_dips")), library).isEmpty()
+        )
+        val overlaps = analyzer.findOverlaps(
+            plan = listOf(ex("decline_bench_press"), ex("chest_dips")),
+            library = library
+        )
+        assertEquals(1, overlaps.size)
+        assertEquals(MovementPattern.DECLINE_PUSH, overlaps.first().pattern)
+    }
+
+    @Test
+    fun compoundTriceps_dipsDoNotOverlapBenchPress_butOverlapCloseGripBenchPress() {
+        assertTrue(
+            analyzer.findOverlaps(listOf(ex("bench_press"), ex("triceps_dips")), library).isEmpty()
+        )
+        val overlaps = analyzer.findOverlaps(
+            plan = listOf(ex("close_grip_bench_press"), ex("triceps_dips")),
+            library = library
+        )
+        assertEquals(1, overlaps.size)
+        assertEquals(MovementPattern.COMPOUND_TRICEPS, overlaps.first().pattern)
+    }
+
+    @Test
+    fun tier1DistinctPatterns_haveNoOverlapWithAdjacentPatterns() {
+        assertTrue(
+            analyzer.findOverlaps(listOf(ex("pull_up"), ex("straight_arm_pulldown")), library).isEmpty()
+        )
+        assertTrue(
+            analyzer.findOverlaps(listOf(ex("lateral_raise"), ex("upright_row")), library).isEmpty()
+        )
+        assertTrue(
+            analyzer.findOverlaps(listOf(ex("face_pull"), ex("reverse_pec_deck")), library).isEmpty()
+        )
+        assertTrue(
+            analyzer.findOverlaps(listOf(ex("pallof_press"), ex("side_plank")), library).isEmpty()
+        )
+    }
+
+    @Test
+    fun complementaryPairs_haveNoOverlap() {
+        val complementaryPairs = listOf(
+            "standing_calf_raise" to "seated_calf_raise",
+            "triceps_pushdown" to "overhead_triceps_extension",
+            "barbell_curl" to "hammer_curl",
+            "incline_dumbbell_curl" to "preacher_curl",
+            "leg_curl" to "seated_leg_curl",
+            "back_squat" to "leg_press",
+            "romanian_deadlift" to "kettlebell_swing"
+        )
+        complementaryPairs.forEach { (firstId, secondId) ->
+            val overlaps = analyzer.findOverlaps(listOf(ex(firstId), ex(secondId)), library)
+            assertTrue(
+                "Expected no overlap between $firstId and $secondId, got $overlaps",
+                overlaps.isEmpty()
+            )
+        }
+    }
+
+    @Test
+    fun sameGroupSuggestions_onlySuggestExercisesFromMatchingMuscleGroup() {
+        val legOverlaps = analyzer.findOverlaps(
+            plan = listOf(ex("leg_press"), ex("hack_squat")),
+            library = library
+        )
+        assertEquals(1, legOverlaps.size)
+        val legOverlap = legOverlaps.first()
+        assertEquals(MovementPattern.SQUAT, legOverlap.pattern)
+        assertTrue(legOverlap.suggestedExercises.isNotEmpty())
+        assertTrue(legOverlap.suggestedExercises.all { it.muscleGroup == MuscleGroup.LEGS })
+        assertFalse("back_extension" in legOverlap.suggestedExercises.map { it.id })
+
+        val chestOverlaps = analyzer.findOverlaps(
+            plan = listOf(ex("incline_dumbbell_press"), ex("incline_barbell_bench")),
+            library = library
+        )
+        assertEquals(1, chestOverlaps.size)
+        val chestOverlap = chestOverlaps.first()
+        assertEquals(MovementPattern.INCLINE_PUSH, chestOverlap.pattern)
+        assertTrue(chestOverlap.suggestedExercises.isNotEmpty())
+        assertTrue(chestOverlap.suggestedExercises.all { it.muscleGroup == MuscleGroup.CHEST })
+        assertFalse("close_grip_bench_press" in chestOverlap.suggestedExercises.map { it.id })
+    }
+
+    @Test
+    fun findOverlaps_isOrderIndependentForSuggestions() {
+        val deadlift = ex("deadlift")
+        val rdl = ex("romanian_deadlift")
+
+        val forward = analyzer.findOverlaps(listOf(deadlift, rdl), library)
+        val reverse = analyzer.findOverlaps(listOf(rdl, deadlift), library)
+
+        assertEquals(1, forward.size)
+        assertEquals(1, reverse.size)
+        assertEquals(forward.first().suggestedPatterns, reverse.first().suggestedPatterns)
+        assertEquals(forward.first().suggestedExercises, reverse.first().suggestedExercises)
+    }
+
+    @Test
+    fun overlapMessages_useCorrectIndefiniteArticlesAcrossAllPairs() {
+        val invalidArticles = listOf(
+            "Try a Incline",
+            "Try a Elbow",
+            "Try a Anti-",
+            "Try a Upright",
+            "Try a External"
+        )
+        for (i in library.indices) {
+            for (j in i + 1 until library.size) {
+                val overlaps = analyzer.findOverlaps(listOf(library[i], library[j]), library)
+                overlaps.forEach { overlap ->
+                    invalidArticles.forEach { badPhrase ->
+                        assertFalse(
+                            "Invalid indefinite article '$badPhrase' in message for ${library[i].id} + ${library[j].id}: ${overlap.message}",
+                            overlap.message.contains(badPhrase)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun overlapWarningsFor_returnsSimilarExerciseNameOrNull() {
+        val warnings = analyzer.overlapWarningsFor(
+            listOf(ex("barbell_row"), ex("bench_press")),
+            library
+        )
+        assertEquals("Similar to Barbell Row", warnings["seated_cable_row"])
+        assertNull(warnings["chest_dips"])
+
+        val declineWarnings = analyzer.overlapWarningsFor(
+            listOf(ex("decline_bench_press")),
+            library
+        )
+        assertEquals("Similar to Decline Bench Press", declineWarnings["chest_dips"])
+    }
 }

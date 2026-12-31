@@ -35,8 +35,6 @@ import com.healthapp.liftiq.domain.model.RoutineSetTemplate
 import com.healthapp.liftiq.domain.model.TargetMuscle
 import com.healthapp.liftiq.domain.model.WorkoutSession
 import com.healthapp.liftiq.domain.model.WorkoutSet
-import com.healthapp.liftiq.domain.usecase.MovementOverlap
-import com.healthapp.liftiq.domain.usecase.MovementVarietyAnalyzer
 import com.healthapp.liftiq.domain.usecase.WorkoutRecommendationEngine
 import com.healthapp.liftiq.ui.theme.LiftIqPalette
 import kotlinx.coroutines.CancellationException
@@ -95,8 +93,6 @@ data class LiftIqUiState(
     val weeklySetsByMuscleGroup: Map<MuscleGroup, Int> = MuscleGroup.entries.associateWith { 0 },
     val routines: List<Routine> = emptyList(),
     val activeRoutine: Routine? = null,
-    val selectedExerciseOverlap: MovementOverlap? = null,
-    val similarInSession: Map<String, String> = emptyMap(),
     val recovery: RecoveryMetrics = RecoveryMetrics(),
     val healthSdkStatus: HealthSdkStatus = HealthSdkStatus.UNAVAILABLE,
     val hasHealthPermissions: Boolean = false,
@@ -173,7 +169,6 @@ class LiftIqViewModel(
     private val healthDataSource: HealthDataSource,
     private val restTimerNotifier: RestTimerNotifier,
     private val dataBackupService: DataBackupService,
-    private val varietyAnalyzer: MovementVarietyAnalyzer = MovementVarietyAnalyzer(),
     private val computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val themePreferenceStore: ThemePreferenceStore = InMemoryThemePreferenceStore()
 ) : ViewModel() {
@@ -398,44 +393,6 @@ class LiftIqViewModel(
             }
         }
 
-        val sessionPlan: List<Exercise> = if (workout.activeSession != null) {
-            val loggedExercises = sessionSetsSorted.mapNotNull { exerciseById[it.exerciseId] }
-            val routineExercises = activeRoutine?.exercises
-                .orEmpty()
-                .mapNotNull { exerciseById[it.exerciseId] }
-            (loggedExercises + routineExercises).distinctBy { it.id }
-        } else {
-            emptyList()
-        }
-
-        val selectedExerciseOverlap = if (workout.activeSession != null && selectedExercise != null) {
-            val planMinusSelected = sessionPlan.filter { it.id != selectedExercise.id }
-            varietyAnalyzer.overlapFor(
-                candidate = selectedExercise,
-                plan = planMinusSelected,
-                library = workout.exercises
-            )
-        } else {
-            null
-        }
-
-        val similarInSession: Map<String, String> = if (workout.activeSession != null && sessionPlan.isNotEmpty()) {
-            buildMap {
-                workout.exercises.forEach { candidate ->
-                    if (candidate.movementPattern != MovementPattern.OTHER) {
-                        val match = sessionPlan.firstOrNull {
-                            it.id != candidate.id && it.movementPattern == candidate.movementPattern
-                        }
-                        if (match != null) {
-                            put(candidate.id, match.name)
-                        }
-                    }
-                }
-            }
-        } else {
-            emptyMap()
-        }
-
         LiftIqUiState(
             selectedPalette = selectedPalette,
             exercises = workout.exercises,
@@ -455,8 +412,6 @@ class LiftIqViewModel(
             weeklySetsByMuscleGroup = workout.weeklySetsByMuscleGroup,
             routines = routines,
             activeRoutine = activeRoutine,
-            selectedExerciseOverlap = selectedExerciseOverlap,
-            similarInSession = similarInSession,
             recovery = recovery.metrics,
             healthSdkStatus = recovery.sdkStatus,
             hasHealthPermissions = recovery.hasAllPermissions,
