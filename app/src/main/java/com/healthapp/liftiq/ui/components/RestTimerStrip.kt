@@ -1,5 +1,10 @@
 package com.healthapp.liftiq.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +29,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +65,32 @@ fun RestTimerStrip(
     } else {
         0f
     }
+    var previousProgress by remember { mutableFloatStateOf(progress) }
+    val isJumpingUp = progress > previousProgress + 0.001f
+    SideEffect {
+        previousProgress = progress
+    }
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress,
+        animationSpec = if (isJumpingUp) {
+            tween(durationMillis = 180, easing = FastOutSlowInEasing)
+        } else {
+            tween(durationMillis = 950, easing = LinearEasing)
+        },
+        label = "RestTimerProgress"
+    )
+    val isUrgent = timerState.isRunning &&
+        !timerState.isPaused &&
+        timerState.remainingSeconds in 1..5
+    val timerAccentColor by animateColorAsState(
+        targetValue = when {
+            timerState.isPaused -> readinessColors.moderate
+            isUrgent -> readinessColors.moderate
+            else -> MaterialTheme.colorScheme.primary
+        },
+        animationSpec = tween(durationMillis = 250),
+        label = "RestTimerAccentColor"
+    )
 
     LiftCard(
         modifier = modifier,
@@ -109,11 +145,7 @@ fun RestTimerStrip(
                             fontFeatureSettings = "tnum"
                         ),
                         fontWeight = FontWeight.ExtraBold,
-                        color = if (timerState.isPaused) {
-                            readinessColors.moderate
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
+                        color = timerAccentColor,
                         modifier = Modifier.semantics {
                             contentDescription = "Rest timer remaining ${timerState.remainingSeconds} seconds"
                         }
@@ -171,12 +203,12 @@ fun RestTimerStrip(
                 }
 
                 LinearProgressIndicator(
-                    progress = { progress },
+                    progress = { animatedProgress },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(6.dp)
                         .clip(RoundedCornerShape(999.dp)),
-                    color = if (timerState.isPaused) readinessColors.moderate else MaterialTheme.colorScheme.primary,
+                    color = timerAccentColor,
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                 )
             }

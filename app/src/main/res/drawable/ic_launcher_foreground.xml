@@ -4,41 +4,54 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Scale inward slightly so all corners stay within the 33dp adaptive icon safe zone (max radius ~32.4dp). -->
-    <group
-        android:pivotX="54"
-        android:pivotY="54"
-        android:scaleX="0.93"
-        android:scaleY="0.93">
-        <!-- Upward progression chevron -->
-        <path
-            android:fillColor="#D4FF3A"
-            android:pathData="M54,31.5L69,46.5L65,50.5L54,39.5L43,50.5L39,46.5Z" />
 
-        <!-- Readiness pulse diamond -->
-        <path
-            android:fillColor="#4ADE80"
-            android:pathData="M54,46L58.5,50.5L54,55L49.5,50.5Z" />
+    <!-- Upper cobalt-blue chevron (weaves behind the white barbell shaft) -->
+    <path
+        android:fillColor="#0084FF"
+        android:pathData="M54,36.8L67.2,50.0V58.1L54,44.9L40.8,58.1V50.0Z" />
 
-        <!-- Geometric barbell: outer plates -->
-        <path
-            android:fillColor="#4ADE80"
-            android:pathData="M24.5,56.5H27.5V72.5H24.5Z" />
-        <path
-            android:fillColor="#4ADE80"
-            android:pathData="M80.5,56.5H83.5V72.5H80.5Z" />
+    <!-- White barbell: left sleeve tip -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M22.65,52.0H24.35A0.65,0.65 0 0 1 25.0,52.65V55.35A0.65,0.65 0 0 1 24.35,56.0H22.65A0.65,0.65 0 0 1 22.0,55.35V52.65A0.65,0.65 0 0 1 22.65,52.0Z" />
 
-        <!-- Geometric barbell: inner plates -->
-        <path
-            android:fillColor="#4ADE80"
-            android:pathData="M29,52.5H33V76.5H29Z" />
-        <path
-            android:fillColor="#4ADE80"
-            android:pathData="M75,52.5H79V76.5H75Z" />
+    <!-- White barbell: left outer plate -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M27.1,45.2H29.6A0.8,0.8 0 0 1 30.4,46.0V62.0A0.8,0.8 0 0 1 29.6,62.8H27.1A0.8,0.8 0 0 1 26.3,62.0V46.0A0.8,0.8 0 0 1 27.1,45.2Z" />
 
-        <!-- Geometric barbell: center shaft -->
-        <path
-            android:fillColor="#F4F4F5"
-            android:pathData="M34.5,62.5H73.5V66.5H34.5Z" />
-    </group>
+    <!-- White barbell: left inner plate -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M32.5,42.4H35.0A0.8,0.8 0 0 1 35.8,43.2V64.8A0.8,0.8 0 0 1 35.0,65.6H32.5A0.8,0.8 0 0 1 31.7,64.8V43.2A0.8,0.8 0 0 1 32.5,42.4Z" />
+
+    <!-- White barbell: left shaft with 45-degree diagonal separation notch -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M35.5,52.0H46.9L42.9,56.0H35.5Z" />
+
+    <!-- White barbell: right shaft with 45-degree diagonal separation notch -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M61.1,52.0H72.5V56.0H65.1Z" />
+
+    <!-- White barbell: right inner plate -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M73.0,42.4H75.5A0.8,0.8 0 0 1 76.3,43.2V64.8A0.8,0.8 0 0 1 75.5,65.6H73.0A0.8,0.8 0 0 1 72.2,64.8V43.2A0.8,0.8 0 0 1 73.0,42.4Z" />
+
+    <!-- White barbell: right outer plate -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M78.4,45.2H80.9A0.8,0.8 0 0 1 81.7,46.0V62.0A0.8,0.8 0 0 1 80.9,62.8H78.4A0.8,0.8 0 0 1 77.6,62.0V46.0A0.8,0.8 0 0 1 78.4,45.2Z" />
+
+    <!-- White barbell: right sleeve tip -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M83.65,52.0H85.35A0.65,0.65 0 0 1 86.0,52.65V55.35A0.65,0.65 0 0 1 85.35,56.0H83.65A0.65,0.65 0 0 1 83.0,55.35V52.65A0.65,0.65 0 0 1 83.65,52.0Z" />
+
+    <!-- Lower cobalt-blue chevron (overlaps in front of the barbell gap) -->
+    <path
+        android:fillColor="#0084FF"
+        android:pathData="M54,49.7L67.2,62.9V71.0L54,57.8L40.8,71.0V62.9Z" />
 </vector>

@@ -1,6 +1,20 @@
 package com.healthapp.liftiq.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,7 +47,6 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FitnessCenter
@@ -74,7 +87,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -102,6 +118,7 @@ import com.healthapp.liftiq.ui.components.CustomExerciseDraft
 import com.healthapp.liftiq.ui.components.ExerciseCarouselSheet
 import com.healthapp.liftiq.ui.components.ExerciseDetailSheet
 import com.healthapp.liftiq.ui.components.ExerciseDetailTab
+import com.healthapp.liftiq.ui.components.ExerciseIconThumb
 import com.healthapp.liftiq.ui.components.ExercisePickerMode
 import com.healthapp.liftiq.ui.components.LiftCard
 import com.healthapp.liftiq.ui.components.ReadinessBadge
@@ -761,6 +778,11 @@ private fun WorkoutHubView(
 
         // Collapsible My Routines (N) header
         item(key = "my_routines_header") {
+            val routinesChevronRotation by animateFloatAsState(
+                targetValue = if (routinesExpanded) 180f else 0f,
+                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                label = "RoutinesChevronRotation"
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -777,14 +799,12 @@ private fun WorkoutHubView(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Icon(
-                    imageVector = if (routinesExpanded) {
-                        Icons.Rounded.ExpandLess
-                    } else {
-                        Icons.Rounded.ExpandMore
-                    },
+                    imageVector = Icons.Rounded.ExpandMore,
                     contentDescription = if (routinesExpanded) "Collapse routines" else "Expand routines",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier
+                        .size(20.dp)
+                        .graphicsLayer { rotationZ = routinesChevronRotation }
                 )
             }
         }
@@ -1079,11 +1099,19 @@ private fun ActiveWorkoutHeaderAndRestStrip(
 
                     // Compact Rest Timer pill
                     val isTimerRunning = restTimer.isRunning
-                    val timerAccent = when {
-                        isTimerRunning && restTimer.isPaused -> MaterialTheme.readinessColors.moderate
-                        isTimerRunning -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    }
+                    val isUrgent = isTimerRunning &&
+                        !restTimer.isPaused &&
+                        restTimer.remainingSeconds in 1..5
+                    val timerAccent by animateColorAsState(
+                        targetValue = when {
+                            isTimerRunning && (restTimer.isPaused || isUrgent) ->
+                                MaterialTheme.readinessColors.moderate
+                            isTimerRunning -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        animationSpec = tween(durationMillis = 250),
+                        label = "HeaderRestPillAccent"
+                    )
                     Surface(
                         shape = CircleShape,
                         color = if (isTimerRunning) {
@@ -1190,14 +1218,32 @@ private fun ActiveWorkoutHeaderAndRestStrip(
                             style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.6.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Text(
-                            text = "${formatWeightKg(totalVolumeKg)} kg",
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontFeatureSettings = "tnum"
-                            ),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        AnimatedContent(
+                            targetState = totalVolumeKg,
+                            transitionSpec = {
+                                val slideDir = if (targetState >= initialState) 1 else -1
+                                (slideInVertically(
+                                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                                ) { height -> slideDir * (height / 2) } +
+                                    fadeIn(animationSpec = tween(durationMillis = 180)))
+                                    .togetherWith(
+                                        slideOutVertically(
+                                            animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+                                        ) { height -> -slideDir * (height / 2) } +
+                                            fadeOut(animationSpec = tween(durationMillis = 140))
+                                    )
+                            },
+                            label = "WorkoutVolumeCounter"
+                        ) { volume ->
+                            Text(
+                                text = "${formatWeightKg(volume)} kg",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                     Column(
                         modifier = Modifier.weight(1f),
@@ -1208,14 +1254,32 @@ private fun ActiveWorkoutHeaderAndRestStrip(
                             style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.6.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Text(
-                            text = totalSets.toString(),
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontFeatureSettings = "tnum"
-                            ),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        AnimatedContent(
+                            targetState = totalSets,
+                            transitionSpec = {
+                                val slideDir = if (targetState >= initialState) 1 else -1
+                                (slideInVertically(
+                                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                                ) { height -> slideDir * (height / 2) } +
+                                    fadeIn(animationSpec = tween(durationMillis = 180)))
+                                    .togetherWith(
+                                        slideOutVertically(
+                                            animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+                                        ) { height -> -slideDir * (height / 2) } +
+                                            fadeOut(animationSpec = tween(durationMillis = 140))
+                                    )
+                            },
+                            label = "WorkoutSetsCounter"
+                        ) { sets ->
+                            Text(
+                                text = sets.toString(),
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
             }
@@ -1223,7 +1287,15 @@ private fun ActiveWorkoutHeaderAndRestStrip(
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-        AnimatedVisibility(visible = showRestStrip) {
+        AnimatedVisibility(
+            visible = showRestStrip,
+            enter = expandVertically(
+                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+            ) + fadeIn(animationSpec = tween(durationMillis = 180)),
+            exit = shrinkVertically(
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+            ) + fadeOut(animationSpec = tween(durationMillis = 140))
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1330,30 +1402,43 @@ private fun ActiveExerciseCard(
             // Card Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .clickable(role = Role.Button, onClick = onOpenHistory)
                         .padding(vertical = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = exercise.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                    ExerciseIconThumb(
+                        exercise = exercise,
+                        size = 44.dp,
+                        cornerRadius = 12.dp
                     )
-                    Text(
-                        text = "${exercise.movementPattern.displayName} · ${exercise.muscleGroup.displayName}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = exercise.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${exercise.movementPattern.displayName} · ${exercise.muscleGroup.displayName}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1393,7 +1478,15 @@ private fun ActiveExerciseCard(
             }
 
             // Optional inline numbered form cues
-            AnimatedVisibility(visible = showFormCues && exercise.instructions.isNotEmpty()) {
+            AnimatedVisibility(
+                visible = showFormCues && exercise.instructions.isNotEmpty(),
+                enter = expandVertically(
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                ) + fadeIn(animationSpec = tween(durationMillis = 180)),
+                exit = shrinkVertically(
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                ) + fadeOut(animationSpec = tween(durationMillis = 140))
+            ) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
@@ -1519,7 +1612,15 @@ private fun ActiveExerciseCard(
 
             // Expandable Adaptive Progression & Gemini Nano card
             if (recommendation != null) {
-                AnimatedVisibility(visible = showTargetCard) {
+                AnimatedVisibility(
+                    visible = showTargetCard,
+                    enter = expandVertically(
+                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                    ) + fadeIn(animationSpec = tween(durationMillis = 180)),
+                    exit = shrinkVertically(
+                        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                    ) + fadeOut(animationSpec = tween(durationMillis = 140))
+                ) {
                     AdaptiveTargetCompactCard(
                         recommendation = recommendation,
                         coachResult = coachResult,
@@ -1584,66 +1685,57 @@ private fun ActiveExerciseCard(
                         "—"
                     }
 
-                    val rowKey = if (rowIndex < loggedSets.size) {
-                        "logged_${loggedSets[rowIndex].id}"
-                    } else {
-                        "draft_$rowIndex"
-                    }
-                    key(rowKey) {
-                        if (rowIndex < loggedSets.size) {
-                            val loggedSet = loggedSets[rowIndex]
-                            CompletedSetTableRow(
-                                setNumber = rowIndex + 1,
-                                previousLabel = prevLabel,
-                                loggedSet = loggedSet,
-                                exerciseName = exercise.name,
-                                onUpdate = onUpdateLoggedSet,
-                                onUncheck = {
-                                    if (rowIndex == loggedSets.lastIndex) {
-                                        draftHolder.unloggedDrafts[rowIndex] = DraftSetInput(
-                                            weightText = formatWeightKg(loggedSet.weightKg),
-                                            repsText = loggedSet.reps.coerceIn(1, 1000).toString(),
-                                            rpe = loggedSet.rpe
-                                        )
-                                    }
-                                    onDeleteSet(loggedSet.id)
+                    val loggedSet = loggedSets.getOrNull(rowIndex)
+                    val rowInput = draftHolder.unloggedDrafts[rowIndex] ?: defaultInputForRow(rowIndex)
+
+                    key(rowIndex) {
+                        ActiveSetTableRow(
+                            setNumber = rowIndex + 1,
+                            previousLabel = prevLabel,
+                            loggedSet = loggedSet,
+                            draftInput = rowInput,
+                            exerciseName = exercise.name,
+                            onDraftChange = { updated ->
+                                draftHolder.unloggedDrafts[rowIndex] = updated
+                                validationError = null
+                            },
+                            onUpdateLogged = onUpdateLoggedSet,
+                            onCompleteDraft = {
+                                val parsedWeight = if (rowInput.weightText.isBlank()) {
+                                    if (isBodyweight) 0.0 else null
+                                } else {
+                                    rowInput.weightText.toDoubleOrNull()
                                 }
-                            )
-                        } else {
-                            val rowInput = draftHolder.unloggedDrafts[rowIndex] ?: defaultInputForRow(rowIndex)
-                            UnloggedSetTableRow(
-                                setNumber = rowIndex + 1,
-                                previousLabel = prevLabel,
-                                exerciseName = exercise.name,
-                                input = rowInput,
-                                onInputChange = { updated ->
-                                    draftHolder.unloggedDrafts[rowIndex] = updated
-                                    validationError = null
-                                },
-                                onToggleComplete = {
-                                    val parsedWeight = if (rowInput.weightText.isBlank()) {
-                                        if (isBodyweight) 0.0 else null
-                                    } else {
-                                        rowInput.weightText.toDoubleOrNull()
+                                val parsedReps = rowInput.repsText.toIntOrNull()
+                                when {
+                                    parsedWeight == null || !parsedWeight.isFinite() ||
+                                        parsedWeight !in 0.0..2000.0 -> {
+                                        validationError = "Enter a valid weight (0–2000 kg) for set ${rowIndex + 1}."
+                                        false
                                     }
-                                    val parsedReps = rowInput.repsText.toIntOrNull()
-                                    when {
-                                        parsedWeight == null || !parsedWeight.isFinite() ||
-                                            parsedWeight !in 0.0..2000.0 -> {
-                                            validationError = "Enter a valid weight (0–2000 kg) for set ${rowIndex + 1}."
-                                        }
-                                        parsedReps == null || parsedReps !in 1..1000 -> {
-                                            validationError = "Enter valid reps (1–1000) for set ${rowIndex + 1}."
-                                        }
-                                        else -> {
-                                            validationError = null
-                                            draftHolder.unloggedDrafts.remove(rowIndex)
-                                            onLogSet(parsedWeight, parsedReps, rowInput.rpe)
-                                        }
+                                    parsedReps == null || parsedReps !in 1..1000 -> {
+                                        validationError = "Enter valid reps (1–1000) for set ${rowIndex + 1}."
+                                        false
+                                    }
+                                    else -> {
+                                        validationError = null
+                                        draftHolder.unloggedDrafts.remove(rowIndex)
+                                        onLogSet(parsedWeight, parsedReps, rowInput.rpe)
+                                        true
                                     }
                                 }
-                            )
-                        }
+                            },
+                            onUncheckLogged = { set ->
+                                if (rowIndex == loggedSets.lastIndex) {
+                                    draftHolder.unloggedDrafts[rowIndex] = DraftSetInput(
+                                        weightText = formatWeightKg(set.weightKg),
+                                        repsText = set.reps.coerceIn(1, 1000).toString(),
+                                        rpe = set.rpe
+                                    )
+                                }
+                                onDeleteSet(set.id)
+                            }
+                        )
                     }
                 }
             }
@@ -1890,86 +1982,85 @@ private fun TableHeaderCell(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun CompletedSetTableRow(
+private fun ActiveSetTableRow(
     setNumber: Int,
     previousLabel: String,
-    loggedSet: WorkoutSet,
+    loggedSet: WorkoutSet?,
+    draftInput: DraftSetInput,
     exerciseName: String,
-    onUpdate: (setId: String, weightKg: Double, reps: Int, rpe: Double) -> Unit,
-    onUncheck: () -> Unit
+    onDraftChange: (DraftSetInput) -> Unit,
+    onUpdateLogged: (setId: String, weightKg: Double, reps: Int, rpe: Double) -> Unit,
+    onCompleteDraft: () -> Boolean,
+    onUncheckLogged: (WorkoutSet) -> Unit
 ) {
-    var weightText by remember(loggedSet.id) {
-        mutableStateOf(formatWeightKg(loggedSet.weightKg))
-    }
-    var repsText by remember(loggedSet.id) {
-        mutableStateOf(loggedSet.reps.toString())
-    }
-    var rpe by remember(loggedSet.id) {
-        mutableDoubleStateOf(loggedSet.rpe)
-    }
+    val haptic = LocalHapticFeedback.current
+    val completed = loggedSet != null
 
-    LaunchedEffect(loggedSet.id, weightText, repsText) {
-        val parsedW = weightText.toDoubleOrNull()
-        val parsedR = repsText.toIntOrNull()
-        if (parsedW != null && parsedW.isFinite() && parsedW in 0.0..2000.0 &&
-            parsedR != null && parsedR in 1..1000 &&
-            rpe.isFinite() && rpe in 1.0..10.0
-        ) {
-            if (abs(parsedW - loggedSet.weightKg) > 0.0001 || parsedR != loggedSet.reps) {
-                delay(450L)
-                onUpdate(loggedSet.id, parsedW, parsedR, rpe)
+    if (loggedSet != null) {
+        var weightText by remember(loggedSet.id) {
+            mutableStateOf(formatWeightKg(loggedSet.weightKg))
+        }
+        var repsText by remember(loggedSet.id) {
+            mutableStateOf(loggedSet.reps.toString())
+        }
+        var rpe by remember(loggedSet.id) {
+            mutableDoubleStateOf(loggedSet.rpe)
+        }
+
+        LaunchedEffect(loggedSet.id, weightText, repsText) {
+            val parsedW = weightText.toDoubleOrNull()
+            val parsedR = repsText.toIntOrNull()
+            if (parsedW != null && parsedW.isFinite() && parsedW in 0.0..2000.0 &&
+                parsedR != null && parsedR in 1..1000 &&
+                rpe.isFinite() && rpe in 1.0..10.0
+            ) {
+                if (abs(parsedW - loggedSet.weightKg) > 0.0001 || parsedR != loggedSet.reps) {
+                    delay(450L)
+                    onUpdateLogged(loggedSet.id, parsedW, parsedR, rpe)
+                }
             }
         }
-    }
 
-    val rowBg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
-    SetTableRowLayout(
-        setNumber = setNumber,
-        previousLabel = previousLabel,
-        weightText = weightText,
-        repsText = repsText,
-        rpe = rpe,
-        completed = true,
-        rowBackground = rowBg,
-        exerciseName = exerciseName,
-        onWeightChange = { weightText = filterWorkoutDecimalInput(it) },
-        onRepsChange = { repsText = it.filter { ch -> ch.isDigit() }.take(4) },
-        onCycleRpe = {
-            val next = nextActiveRpe(rpe)
-            rpe = next
-            val parsedW = weightText.toDoubleOrNull() ?: loggedSet.weightKg
-            val parsedR = repsText.toIntOrNull() ?: loggedSet.reps
-            if (parsedW.isFinite() && parsedW in 0.0..2000.0 && parsedR in 1..1000) {
-                onUpdate(loggedSet.id, parsedW, parsedR, next)
+        SetTableRowLayout(
+            setNumber = setNumber,
+            previousLabel = previousLabel,
+            weightText = weightText,
+            repsText = repsText,
+            rpe = rpe,
+            completed = completed,
+            exerciseName = exerciseName,
+            onWeightChange = { weightText = filterWorkoutDecimalInput(it) },
+            onRepsChange = { repsText = it.filter { ch -> ch.isDigit() }.take(4) },
+            onCycleRpe = {
+                val next = nextActiveRpe(rpe)
+                rpe = next
+                val parsedW = weightText.toDoubleOrNull() ?: loggedSet.weightKg
+                val parsedR = repsText.toIntOrNull() ?: loggedSet.reps
+                if (parsedW.isFinite() && parsedW in 0.0..2000.0 && parsedR in 1..1000) {
+                    onUpdateLogged(loggedSet.id, parsedW, parsedR, next)
+                }
+            },
+            onToggleComplete = { onUncheckLogged(loggedSet) }
+        )
+    } else {
+        SetTableRowLayout(
+            setNumber = setNumber,
+            previousLabel = previousLabel,
+            weightText = draftInput.weightText,
+            repsText = draftInput.repsText,
+            rpe = draftInput.rpe,
+            completed = completed,
+            exerciseName = exerciseName,
+            onWeightChange = { onDraftChange(draftInput.copy(weightText = filterWorkoutDecimalInput(it))) },
+            onRepsChange = { onDraftChange(draftInput.copy(repsText = it.filter { ch -> ch.isDigit() }.take(4))) },
+            onCycleRpe = { onDraftChange(draftInput.copy(rpe = nextActiveRpe(draftInput.rpe))) },
+            onToggleComplete = {
+                if (onCompleteDraft()) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
             }
-        },
-        onToggleComplete = onUncheck
-    )
-}
-
-@Composable
-private fun UnloggedSetTableRow(
-    setNumber: Int,
-    previousLabel: String,
-    exerciseName: String,
-    input: DraftSetInput,
-    onInputChange: (DraftSetInput) -> Unit,
-    onToggleComplete: () -> Unit
-) {
-    SetTableRowLayout(
-        setNumber = setNumber,
-        previousLabel = previousLabel,
-        weightText = input.weightText,
-        repsText = input.repsText,
-        rpe = input.rpe,
-        completed = false,
-        rowBackground = Color.Transparent,
-        exerciseName = exerciseName,
-        onWeightChange = { onInputChange(input.copy(weightText = filterWorkoutDecimalInput(it))) },
-        onRepsChange = { onInputChange(input.copy(repsText = it.filter { ch -> ch.isDigit() }.take(4))) },
-        onCycleRpe = { onInputChange(input.copy(rpe = nextActiveRpe(input.rpe))) },
-        onToggleComplete = onToggleComplete
-    )
+        )
+    }
 }
 
 @Composable
@@ -1980,13 +2071,97 @@ private fun SetTableRowLayout(
     repsText: String,
     rpe: Double,
     completed: Boolean,
-    rowBackground: Color,
     exerciseName: String,
     onWeightChange: (String) -> Unit,
     onRepsChange: (String) -> Unit,
     onCycleRpe: () -> Unit,
     onToggleComplete: () -> Unit
 ) {
+    var wasCompleted by remember { mutableStateOf(completed) }
+    var isPopping by remember { mutableStateOf(false) }
+    LaunchedEffect(completed) {
+        if (completed && !wasCompleted) {
+            isPopping = true
+            delay(90L)
+            isPopping = false
+        } else if (!completed) {
+            isPopping = false
+        }
+        wasCompleted = completed
+    }
+
+    val checkScale by animateFloatAsState(
+        targetValue = if (isPopping) 1.22f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "SetCheckScale"
+    )
+    val rowBackground by animateColorAsState(
+        targetValue = if (completed) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+        } else {
+            Color.Transparent
+        },
+        animationSpec = tween(durationMillis = 200),
+        label = "SetRowBackground"
+    )
+    val setNumberColor by animateColorAsState(
+        targetValue = if (completed) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = tween(durationMillis = 200),
+        label = "SetNumberColor"
+    )
+    val rpeBgColor by animateColorAsState(
+        targetValue = if (completed) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
+        animationSpec = tween(durationMillis = 200),
+        label = "SetRpeBg"
+    )
+    val rpeBorderColor by animateColorAsState(
+        targetValue = if (completed) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+        } else {
+            MaterialTheme.colorScheme.outlineVariant
+        },
+        animationSpec = tween(durationMillis = 200),
+        label = "SetRpeBorder"
+    )
+    val checkBgColor by animateColorAsState(
+        targetValue = if (completed) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = tween(durationMillis = 200),
+        label = "SetCheckBg"
+    )
+    val checkBorderColor by animateColorAsState(
+        targetValue = if (completed) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.outlineVariant
+        },
+        animationSpec = tween(durationMillis = 200),
+        label = "SetCheckBorder"
+    )
+    val checkIconTint by animateColorAsState(
+        targetValue = if (completed) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(durationMillis = 200),
+        label = "SetCheckIconTint"
+    )
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2009,11 +2184,7 @@ private fun SetTableRowLayout(
                     fontFeatureSettings = "tnum"
                 ),
                 fontWeight = FontWeight.Bold,
-                color = if (completed) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                }
+                color = setNumberColor
             )
         }
 
@@ -2059,20 +2230,10 @@ private fun SetTableRowLayout(
                 .width(40.dp)
                 .height(34.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(
-                    if (completed) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainer
-                    }
-                )
+                .background(rpeBgColor)
                 .border(
                     width = 1.dp,
-                    color = if (completed) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                    } else {
-                        MaterialTheme.colorScheme.outlineVariant
-                    },
+                    color = rpeBorderColor,
                     shape = RoundedCornerShape(8.dp)
                 )
                 .clickable(role = Role.Button, onClick = onCycleRpe)
@@ -2096,21 +2257,15 @@ private fun SetTableRowLayout(
         Box(
             modifier = Modifier
                 .size(36.dp)
+                .graphicsLayer {
+                    scaleX = checkScale
+                    scaleY = checkScale
+                }
                 .clip(RoundedCornerShape(9.dp))
-                .background(
-                    if (completed) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    }
-                )
+                .background(checkBgColor)
                 .border(
                     width = 1.dp,
-                    color = if (completed) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.outlineVariant
-                    },
+                    color = checkBorderColor,
                     shape = RoundedCornerShape(9.dp)
                 )
                 .clickable(role = Role.Checkbox, onClick = onToggleComplete)
@@ -2126,11 +2281,7 @@ private fun SetTableRowLayout(
             Icon(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
-                tint = if (completed) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                tint = checkIconTint,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -2148,16 +2299,25 @@ private fun CompactSetTextField(
     modifier: Modifier = Modifier
 ) {
     var focused by remember { mutableStateOf(false) }
-    val bgColor = if (completed) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainer
-    }
-    val borderColor = when {
-        focused -> MaterialTheme.colorScheme.primary
-        completed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-        else -> MaterialTheme.colorScheme.outlineVariant
-    }
+    val bgColor by animateColorAsState(
+        targetValue = if (completed) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
+        animationSpec = tween(durationMillis = 200),
+        label = "SetCellBg"
+    )
+    val completedBorderColor by animateColorAsState(
+        targetValue = if (completed) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+        } else {
+            MaterialTheme.colorScheme.outlineVariant
+        },
+        animationSpec = tween(durationMillis = 200),
+        label = "SetCellBorder"
+    )
+    val borderColor = if (focused) MaterialTheme.colorScheme.primary else completedBorderColor
 
     Box(
         modifier = modifier

@@ -1,5 +1,8 @@
 package com.healthapp.liftiq.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +38,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
@@ -159,6 +164,15 @@ fun E1rmLineChart(
     val latest = orderedPoints.last().estimatedOneRepMax
     val chartDescription = remember(orderedPoints.size, latest, best) {
         "Estimated 1RM progression across ${orderedPoints.size} sets. Latest ${formatWeightKg(latest)} kg, best ${formatWeightKg(best)} kg."
+    }
+
+    val revealProgress = remember { Animatable(0f) }
+    LaunchedEffect(orderedPoints) {
+        revealProgress.snapTo(0f)
+        revealProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing)
+        )
     }
 
     Box(
@@ -299,25 +313,27 @@ fun E1rmLineChart(
                         strokeWidth = gridStrokeWidth
                     )
 
-                    if (areaPath != null && areaBrush != null) {
-                        drawPath(path = areaPath, brush = areaBrush)
-                    }
-                    if (linePath != null) {
-                        drawPath(path = linePath, color = primaryColor, style = lineStroke)
-                    }
+                    clipRect(right = size.width * revealProgress.value) {
+                        if (areaPath != null && areaBrush != null) {
+                            drawPath(path = areaPath, brush = areaBrush)
+                        }
+                        if (linePath != null) {
+                            drawPath(path = linePath, color = primaryColor, style = lineStroke)
+                        }
 
-                    points.forEachIndexed { index, point ->
-                        val isLatest = index == points.lastIndex
-                        drawCircle(
-                            color = surfaceColor,
-                            radius = if (isLatest) latestOuterRadius else pointOuterRadius,
-                            center = point
-                        )
-                        drawCircle(
-                            color = primaryColor,
-                            radius = if (isLatest) latestInnerRadius else pointInnerRadius,
-                            center = point
-                        )
+                        points.forEachIndexed { index, point ->
+                            val isLatest = index == points.lastIndex
+                            drawCircle(
+                                color = surfaceColor,
+                                radius = if (isLatest) latestOuterRadius else pointOuterRadius,
+                                center = point
+                            )
+                            drawCircle(
+                                color = primaryColor,
+                                radius = if (isLatest) latestInnerRadius else pointInnerRadius,
+                                center = point
+                            )
+                        }
                     }
 
                     dateLabels.forEach { label ->

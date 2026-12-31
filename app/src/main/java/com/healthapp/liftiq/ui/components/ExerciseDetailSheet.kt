@@ -175,9 +175,14 @@ fun ExerciseDetailSheet(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    ExerciseIconThumb(
+                        exercise = exercise,
+                        size = 44.dp,
+                        cornerRadius = 12.dp
+                    )
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -336,6 +341,12 @@ private fun ExerciseHowToTabContent(exercise: Exercise) {
             .padding(bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        ExerciseHeroArtwork(
+            exercise = exercise,
+            modifier = Modifier.fillMaxWidth(),
+            height = 200.dp
+        )
+
         LiftCard {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionLabel(text = "Target muscles")

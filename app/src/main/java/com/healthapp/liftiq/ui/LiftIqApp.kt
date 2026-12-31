@@ -5,12 +5,19 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +53,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -240,19 +249,42 @@ fun LiftIqApp(
                 }
             },
             bottomBar = {
-                if (!isFullScreenActiveWorkout) {
-                    Column {
-                        uiState.activeSession?.let { activeSession ->
-                            MinimizedActiveWorkoutBar(
-                                sessionTitle = activeSession.title,
-                                setCount = uiState.sessionSets.size,
-                                totalVolumeKg = uiState.sessionSets.sumOf { it.weightKg * it.reps },
-                                onResume = {
-                                    currentDestination = LiftIqDestination.WORKOUT
-                                    viewModel.setActiveWorkoutMinimized(false)
-                                }
-                            )
-                        }
+                Column {
+                    val activeSession = uiState.activeSession
+                    var lastSessionTitle by remember { mutableStateOf("") }
+                    var lastSetCount by remember { mutableIntStateOf(0) }
+                    var lastTotalVolumeKg by remember { mutableDoubleStateOf(0.0) }
+                    if (activeSession != null) {
+                        lastSessionTitle = activeSession.title
+                        lastSetCount = uiState.sessionSets.size
+                        lastTotalVolumeKg = uiState.sessionSets.sumOf { it.weightKg * it.reps }
+                    }
+
+                    AnimatedVisibility(
+                        visible = activeSession != null && !isFullScreenActiveWorkout,
+                        enter = slideInVertically(
+                            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                        ) { it } + fadeIn(animationSpec = tween(durationMillis = 180)),
+                        exit = slideOutVertically(
+                            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                        ) { it } + fadeOut(animationSpec = tween(durationMillis = 140))
+                    ) {
+                        MinimizedActiveWorkoutBar(
+                            sessionTitle = activeSession?.title ?: lastSessionTitle,
+                            setCount = if (activeSession != null) uiState.sessionSets.size else lastSetCount,
+                            totalVolumeKg = if (activeSession != null) {
+                                uiState.sessionSets.sumOf { it.weightKg * it.reps }
+                            } else {
+                                lastTotalVolumeKg
+                            },
+                            onResume = {
+                                currentDestination = LiftIqDestination.WORKOUT
+                                viewModel.setActiveWorkoutMinimized(false)
+                            }
+                        )
+                    }
+
+                    if (!isFullScreenActiveWorkout) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         NavigationBar(
                             containerColor = MaterialTheme.colorScheme.background,
@@ -511,11 +543,29 @@ private fun TopBarRestTimerPill(
 ) {
     if (!visible) return
     val timer by restTimerState.collectAsStateWithLifecycle()
+    val readinessColors = MaterialTheme.readinessColors
+    val isUrgent = timer.isRunning && !timer.isPaused && timer.remainingSeconds in 1..5
+    val containerColor by animateColorAsState(
+        targetValue = when {
+            timer.isRunning && (timer.isPaused || isUrgent) -> readinessColors.moderateContainer
+            else -> MaterialTheme.colorScheme.primaryContainer
+        },
+        animationSpec = tween(durationMillis = 250),
+        label = "TopBarRestPillContainer"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = when {
+            timer.isRunning && (timer.isPaused || isUrgent) -> readinessColors.onModerateContainer
+            else -> MaterialTheme.colorScheme.onPrimaryContainer
+        },
+        animationSpec = tween(durationMillis = 250),
+        label = "TopBarRestPillContent"
+    )
     if (timer.isRunning) {
         StatusPill(
             label = formatDurationMmSs(timer.remainingSeconds),
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            containerColor = containerColor,
+            contentColor = contentColor,
             icon = Icons.Rounded.Timer,
             modifier = Modifier.padding(end = 12.dp)
         )

@@ -1,5 +1,13 @@
 package com.healthapp.liftiq.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -310,14 +318,8 @@ private fun GymAttendanceCalendarSheetContent(
     val emptyDayNoteFormatter = remember(locale) { DateTimeFormatter.ofPattern("MMM d", locale) }
     val fullDateFormatter = remember(locale) { DateTimeFormatter.ofPattern("MMMM d, yyyy", locale) }
 
-    val visitedInMonth = remember(summary.visitedDates, displayedMonth) {
-        GymAttendanceCalculator.visitedDaysInMonth(summary.visitedDates, displayedMonth)
-    }
     val orderedWeekdays = remember(summary.firstDayOfWeek) {
         GymAttendanceCalculator.orderedDaysOfWeek(summary.firstDayOfWeek)
-    }
-    val monthGridRows = remember(displayedMonth, summary.firstDayOfWeek) {
-        GymAttendanceCalculator.buildMonthGrid(displayedMonth, summary.firstDayOfWeek).chunked(7)
     }
 
     fun navigateToMonth(targetMonth: YearMonth) {
@@ -450,27 +452,40 @@ private fun GymAttendanceCalendarSheetContent(
                         )
                     }
 
-                    Column(
+                    AnimatedContent(
+                        targetState = displayedMonth,
                         modifier = Modifier.weight(1f),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(1.dp)
-                    ) {
-                        Text(
-                            text = monthYearFormatter.format(displayedMonth),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val monthDayNoun = if (visitedInMonth == 1) "day" else "days"
-                        Text(
-                            text = "$visitedInMonth gym $monthDayNoun",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFeatureSettings = "tnum"
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(durationMillis = 200)) togetherWith
+                                fadeOut(animationSpec = tween(durationMillis = 150))
+                        },
+                        label = "calendar_month_header"
+                    ) { targetMonth ->
+                        val visitedInTargetMonth = remember(summary.visitedDates, targetMonth) {
+                            GymAttendanceCalculator.visitedDaysInMonth(summary.visitedDates, targetMonth)
+                        }
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
+                            Text(
+                                text = monthYearFormatter.format(targetMonth),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val monthDayNoun = if (visitedInTargetMonth == 1) "day" else "days"
+                            Text(
+                                text = "$visitedInTargetMonth gym $monthDayNoun",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
 
                     IconButton(
@@ -508,31 +523,57 @@ private fun GymAttendanceCalendarSheetContent(
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    monthGridRows.forEach { weekRow ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            weekRow.forEach { date ->
-                                if (date == null) {
-                                    Spacer(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(42.dp)
-                                    )
-                                } else {
-                                    val workouts = summary.workoutsByDate[date].orEmpty()
-                                    CalendarDayCell(
-                                        date = date,
-                                        workoutCount = workouts.size,
-                                        isToday = date == summary.today,
-                                        isFuture = date.isAfter(summary.today),
-                                        isSelected = date == selectedDate,
-                                        fullDateFormatter = fullDateFormatter,
-                                        onClick = { selectedDateIso = date.toString() },
-                                        modifier = Modifier.weight(1f)
-                                    )
+                AnimatedContent(
+                    targetState = displayedMonth,
+                    transitionSpec = {
+                        val isForward = targetState > initialState
+                        val enter = slideInHorizontally(
+                            animationSpec = tween(
+                                durationMillis = 220,
+                                easing = FastOutSlowInEasing
+                            )
+                        ) { width -> if (isForward) width / 4 else -width / 4 } +
+                            fadeIn(animationSpec = tween(durationMillis = 200))
+                        val exit = slideOutHorizontally(
+                            animationSpec = tween(
+                                durationMillis = 220,
+                                easing = FastOutSlowInEasing
+                            )
+                        ) { width -> if (isForward) -width / 4 else width / 4 } +
+                            fadeOut(animationSpec = tween(durationMillis = 150))
+                        enter togetherWith exit
+                    },
+                    label = "calendar_month_grid"
+                ) { targetMonth ->
+                    val targetMonthGridRows = remember(targetMonth, summary.firstDayOfWeek) {
+                        GymAttendanceCalculator.buildMonthGrid(targetMonth, summary.firstDayOfWeek).chunked(7)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        targetMonthGridRows.forEach { weekRow ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                weekRow.forEach { date ->
+                                    if (date == null) {
+                                        Spacer(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(42.dp)
+                                        )
+                                    } else {
+                                        val workouts = summary.workoutsByDate[date].orEmpty()
+                                        CalendarDayCell(
+                                            date = date,
+                                            workoutCount = workouts.size,
+                                            isToday = date == summary.today,
+                                            isFuture = date.isAfter(summary.today),
+                                            isSelected = date == selectedDate,
+                                            fullDateFormatter = fullDateFormatter,
+                                            onClick = { selectedDateIso = date.toString() },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -2,6 +2,7 @@ package com.healthapp.liftiq.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -456,7 +457,7 @@ private fun QuickPickExerciseCard(
         onClick = onClick,
         modifier = Modifier
             .width(172.dp)
-            .heightIn(min = 112.dp),
+            .heightIn(min = 184.dp),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(
@@ -471,30 +472,33 @@ private fun QuickPickExerciseCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                StatusPill(
-                    label = exercise.muscleGroup.displayName,
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                    contentColor = MaterialTheme.colorScheme.primary
+            Box(modifier = Modifier.fillMaxWidth()) {
+                ExerciseIconThumb(
+                    exercise = exercise,
+                    size = 72.dp,
+                    cornerRadius = 16.dp,
+                    modifier = Modifier.align(Alignment.Center)
                 )
                 if (isAdded) {
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = "Added",
                         tint = MaterialTheme.readinessColors.optimal,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(16.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            StatusPill(
+                label = exercise.muscleGroup.displayName,
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                contentColor = MaterialTheme.colorScheme.primary
+            )
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
@@ -551,9 +555,14 @@ private fun ExerciseListRow(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            ExerciseIconThumb(
+                exercise = exercise,
+                size = 48.dp,
+                cornerRadius = 12.dp
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(6.dp)

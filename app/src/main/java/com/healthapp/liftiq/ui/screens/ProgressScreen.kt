@@ -1,10 +1,18 @@
 package com.healthapp.liftiq.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -15,8 +23,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.healthapp.liftiq.domain.catalog.StarterExercises
 import com.healthapp.liftiq.domain.model.CompletedWorkout
@@ -66,6 +78,7 @@ import com.healthapp.liftiq.domain.model.WorkoutSession
 import com.healthapp.liftiq.domain.model.WorkoutSet
 import com.healthapp.liftiq.ui.components.ExerciseDetailSheet
 import com.healthapp.liftiq.ui.components.ExerciseDetailTab
+import com.healthapp.liftiq.ui.components.ExerciseIconThumb
 import com.healthapp.liftiq.ui.components.LiftCard
 import com.healthapp.liftiq.ui.components.MetricTile
 import com.healthapp.liftiq.ui.components.MovementTag
@@ -712,13 +725,16 @@ private fun MuscleGroupDrillDownContent(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            ExerciseIconThumb(
+                                exercise = item.exercise,
+                                size = 40.dp,
+                                cornerRadius = 10.dp
+                            )
                             Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 10.dp),
+                                modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
@@ -825,45 +841,81 @@ private fun TimeframeSegmentedSelector(
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Row(
+        val entries = ProgressTimeframe.entries
+        val selectedIndex = entries.indexOf(selected).coerceAtLeast(0)
+        val segmentSpacing = 4.dp
+
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(4.dp)
         ) {
-            ProgressTimeframe.entries.forEach { timeframe ->
-                val isSelected = timeframe == selected
-                Surface(
-                    onClick = { onSelect(timeframe) },
-                    shape = CircleShape,
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        Color.Transparent
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics {
-                            role = Role.Tab
-                            this.selected = isSelected
-                        }
-                ) {
+            val count = entries.size.coerceAtLeast(1)
+            val segmentWidth = ((maxWidth - segmentSpacing * (count - 1)) / count).coerceAtLeast(0.dp)
+            val indicatorOffset by animateDpAsState(
+                targetValue = (segmentWidth + segmentSpacing) * selectedIndex,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                label = "timeframe_indicator_offset"
+            )
+
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Box(modifier = Modifier.matchParentSize()) {
                     Box(
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = timeframe.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) {
+                        modifier = Modifier
+                            .offset { IntOffset(indicatorOffset.roundToPx(), 0) }
+                            .width(segmentWidth)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(segmentSpacing),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    entries.forEach { timeframe ->
+                        val isSelected = timeframe == selected
+                        val textColor by animateColorAsState(
+                            targetValue = if (isSelected) {
                                 MaterialTheme.colorScheme.onPrimary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            maxLines = 1
+                            animationSpec = tween(
+                                durationMillis = 180,
+                                easing = FastOutSlowInEasing
+                            ),
+                            label = "timeframe_text_color_${timeframe.name}"
                         )
+                        Surface(
+                            onClick = { onSelect(timeframe) },
+                            shape = CircleShape,
+                            color = Color.Transparent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .semantics {
+                                    role = Role.Tab
+                                    this.selected = isSelected
+                                }
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = timeframe.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = textColor,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -890,64 +942,75 @@ private fun PeriodDistributionBarChart(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Bottom
     ) {
-        buckets.forEach { bucket ->
-            val heightFraction = if (bucket.count == 0) {
-                0.06f
-            } else {
-                (bucket.count.toFloat() / maxCount.toFloat()).coerceIn(0.10f, 1f)
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = bucket.count.toString(),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFeatureSettings = "tnum"
-                    ),
-                    fontWeight = if (bucket.count > 0) FontWeight.Bold else FontWeight.Medium,
-                    color = if (bucket.count > 0) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    maxLines = 1
+        buckets.forEachIndexed { index, bucket ->
+            key(index) {
+                val targetHeightFraction = if (bucket.count == 0) {
+                    0.06f
+                } else {
+                    (bucket.count.toFloat() / maxCount.toFloat()).coerceIn(0.10f, 1f)
+                }
+                val animatedHeightFraction by animateFloatAsState(
+                    targetValue = targetHeightFraction,
+                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+                    label = "period_bar_height_$index"
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(108.dp),
-                    contentAlignment = Alignment.BottomCenter
+                val animatedBarColor by animateColorAsState(
+                    targetValue = if (bucket.count > 0) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHighest
+                    },
+                    animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
+                    label = "period_bar_color_$index"
+                )
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    Text(
+                        text = bucket.count.toString(),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontWeight = if (bucket.count > 0) FontWeight.Bold else FontWeight.Medium,
+                        color = if (bucket.count > 0) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.58f)
-                            .fillMaxHeight(heightFraction)
-                            .clip(
-                                RoundedCornerShape(
-                                    topStart = 8.dp,
-                                    topEnd = 8.dp,
-                                    bottomStart = 4.dp,
-                                    bottomEnd = 4.dp
+                            .fillMaxWidth()
+                            .height(108.dp),
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.58f)
+                                .fillMaxHeight(animatedHeightFraction.coerceIn(0.01f, 1f))
+                                .clip(
+                                    RoundedCornerShape(
+                                        topStart = 8.dp,
+                                        topEnd = 8.dp,
+                                        bottomStart = 4.dp,
+                                        bottomEnd = 4.dp
+                                    )
                                 )
-                            )
-                            .background(
-                                if (bucket.count > 0) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHighest
-                                }
-                            )
+                                .background(animatedBarColor)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = bucket.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
                 }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = bucket.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
             }
         }
     }
@@ -959,6 +1022,18 @@ private fun HorizontalProgressTrack(
     fillColor: Color,
     modifier: Modifier = Modifier
 ) {
+    val targetFraction = if (fraction > 0f) fraction.coerceIn(0.03f, 1f) else 0f
+    val animatedFraction by animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "muscle_progress_fraction"
+    )
+    val animatedFillColor by animateColorAsState(
+        targetValue = fillColor,
+        animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
+        label = "muscle_progress_color"
+    )
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -966,13 +1041,13 @@ private fun HorizontalProgressTrack(
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
     ) {
-        if (fraction > 0f) {
+        if (animatedFraction > 0.001f) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(fraction.coerceIn(0.03f, 1f))
+                    .fillMaxWidth(animatedFraction.coerceIn(0f, 1f))
                     .fillMaxHeight()
                     .clip(CircleShape)
-                    .background(fillColor)
+                    .background(animatedFillColor)
             )
         }
     }
