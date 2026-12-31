@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -129,36 +130,104 @@ fun MetricTile(
     value: String,
     icon: ImageVector,
     modifier: Modifier = Modifier,
-    accentColor: Color = MaterialTheme.colorScheme.primary
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    onClick: (() -> Unit)? = null,
+    clickDescription: String? = null
 ) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 11.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+    val tileShape = RoundedCornerShape(16.dp)
+    val tileColor = MaterialTheme.colorScheme.surfaceContainer
+
+    if (onClick != null) {
+        val semanticsModifier = if (clickDescription != null) {
+            modifier.semantics { contentDescription = clickDescription }
+        } else {
+            modifier
+        }
+        Surface(
+            onClick = onClick,
+            modifier = semanticsModifier,
+            shape = tileShape,
+            color = tileColor,
+            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f))
         ) {
+            MetricTileContent(
+                label = label,
+                value = value,
+                icon = icon,
+                accentColor = accentColor,
+                showChevron = true
+            )
+        }
+    } else {
+        Surface(
+            modifier = modifier,
+            shape = tileShape,
+            color = tileColor,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            MetricTileContent(
+                label = label,
+                value = value,
+                icon = icon,
+                accentColor = accentColor,
+                showChevron = false
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetricTileContent(
+    label: String,
+    value: String,
+    icon: ImageVector,
+    accentColor: Color,
+    showChevron: Boolean
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = label.uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (showChevron) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFeatureSettings = "tnum"
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 Icon(
-                    imageVector = icon,
+                    imageVector = Icons.Rounded.ChevronRight,
                     contentDescription = null,
                     tint = accentColor,
-                    modifier = Modifier.size(14.dp)
-                )
-                Text(
-                    text = label.uppercase(),
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    modifier = Modifier.size(16.dp)
                 )
             }
+        } else {
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleMedium.copy(

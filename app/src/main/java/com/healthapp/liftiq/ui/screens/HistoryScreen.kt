@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.healthapp.liftiq.domain.GymAttendanceCalculator
 import com.healthapp.liftiq.domain.catalog.StarterExercises
 import com.healthapp.liftiq.domain.model.CompletedWorkout
 import com.healthapp.liftiq.domain.model.Exercise
@@ -58,9 +59,11 @@ import com.healthapp.liftiq.domain.model.WorkoutSession
 import com.healthapp.liftiq.domain.model.WorkoutSet
 import com.healthapp.liftiq.ui.components.ExerciseDetailSheet
 import com.healthapp.liftiq.ui.components.ExerciseDetailTab
+import com.healthapp.liftiq.ui.components.GymAttendanceCalendarSheet
 import com.healthapp.liftiq.ui.components.LiftCard
 import com.healthapp.liftiq.ui.components.MetricTile
 import com.healthapp.liftiq.ui.components.StatusPill
+import com.healthapp.liftiq.ui.components.WeeklyStreakCard
 import com.healthapp.liftiq.ui.components.formatOneDecimal
 import com.healthapp.liftiq.ui.components.formatWeightKg
 import com.healthapp.liftiq.ui.theme.LiftIqTheme
@@ -68,6 +71,9 @@ import com.healthapp.liftiq.ui.theme.readinessColors
 import com.healthapp.liftiq.ui.viewmodel.LiftIqUiState
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.WeekFields
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -90,7 +96,20 @@ fun HistoryScreen(
     val nowMs = remember(uiState.completedWorkouts) {
         System.currentTimeMillis()
     }
-    val recentSummary = remember(uiState.completedWorkouts, nowMs) {
+    val zoneId = remember { ZoneId.systemDefault() }
+    val firstDayOfWeek = remember { WeekFields.of(Locale.getDefault()).firstDayOfWeek }
+    val today = remember(nowMs, zoneId) {
+        Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
+    }
+    val attendanceSummary = remember(uiState.completedWorkouts, today, zoneId, firstDayOfWeek) {
+        GymAttendanceCalculator.summarize(
+            completedWorkouts = uiState.completedWorkouts,
+            today = today,
+            zoneId = zoneId,
+            firstDayOfWeek = firstDayOfWeek
+        )
+    }
+    val recentSummary = remember(uiState.completedWorkouts, nowMs, attendanceSummary) {
         val cutoff = nowMs - 7L * HISTORY_DAY_MS
         val lastSevenDays = uiState.completedWorkouts.filter { workout ->
             val timestamp = workout.session.endedAtEpochMs ?: workout.session.startedAtEpochMs
@@ -98,7 +117,7 @@ fun HistoryScreen(
         }
         val volumeKg = lastSevenDays.sumOf { it.totalVolumeKg }
         HistorySummary(
-            workoutsThisWeek = lastSevenDays.size,
+            workoutsThisWeek = attendanceSummary.workoutsThisWeek,
             sevenDayVolumeKg = volumeKg,
             allTimeWorkouts = uiState.completedWorkouts.size
         )
@@ -107,6 +126,7 @@ fun HistoryScreen(
     var selectedWorkoutId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingDeleteWorkoutId by rememberSaveable { mutableStateOf<String?>(null) }
     var detailExercise by remember { mutableStateOf<Exercise?>(null) }
+    var showCalendarSheet by rememberSaveable { mutableStateOf(false) }
 
     val selectedWorkout = remember(uiState.completedWorkouts, selectedWorkoutId) {
         selectedWorkoutId?.let { id ->
@@ -152,8 +172,10 @@ fun HistoryScreen(
                 MetricTile(
                     label = "This Week",
                     value = recentSummary.workoutsThisWeek.toString(),
-                    icon = Icons.Rounded.CalendarToday,
-                    modifier = Modifier.weight(1f)
+                    icon = Icons.Rounded.CalendarMonth,
+                    modifier = Modifier.weight(1f),
+                    onClick = { showCalendarSheet = true },
+                    clickDescription = "This week: ${attendanceSummary.workoutsThisWeek} workouts. Tap to open gym calendar"
                 )
                 MetricTile(
                     label = "7d Volume",
@@ -170,6 +192,13 @@ fun HistoryScreen(
                     modifier = Modifier.weight(1f)
                 )
             }
+        }
+
+        item(key = "history_streak_week") {
+            WeeklyStreakCard(
+                summary = attendanceSummary,
+                onClick = { showCalendarSheet = true }
+            )
         }
 
         if (uiState.completedWorkouts.isEmpty()) {
@@ -315,6 +344,17 @@ fun HistoryScreen(
             completedWorkouts = uiState.completedWorkouts,
             initialTab = ExerciseDetailTab.HISTORY,
             onDismiss = { detailExercise = null }
+        )
+    }
+
+    if (showCalendarSheet) {
+        GymAttendanceCalendarSheet(
+            summary = attendanceSummary,
+            onSelectWorkout = { id ->
+                showCalendarSheet = false
+                selectedWorkoutId = id
+            },
+            onDismiss = { showCalendarSheet = false }
         )
     }
 }
@@ -793,19 +833,25 @@ private fun fallbackExerciseName(exerciseId: String): String {
 @Composable
 private fun HistoryScreenPreview() {
     val now = System.currentTimeMillis()
-    val sampleSets = listOf(
+    val day1Sets = listOf(
         WorkoutSet("1", "w1", "bench_press", 80.0, 8, 8.0, now - 3_600_000L),
         WorkoutSet("2", "w1", "bench_press", 80.0, 7, 8.5, now - 3_400_000L),
         WorkoutSet("3", "w1", "bench_press", 75.0, 9, 8.0, now - 3_200_000L),
         WorkoutSet("4", "w1", "overhead_press", 50.0, 8, 8.5, now - 2_800_000L),
         WorkoutSet("5", "w1", "overhead_press", 50.0, 7, 9.0, now - 2_600_000L)
     )
+    val day2Sets = listOf(
+        WorkoutSet("6", "w2", "barbell_row", 75.0, 8, 8.0, now - HISTORY_DAY_MS - 3_400_000L)
+    )
+    val day3Sets = listOf(
+        WorkoutSet("7", "w3", "back_squat", 110.0, 5, 8.5, now - 2L * HISTORY_DAY_MS - 3_400_000L)
+    )
     LiftIqTheme {
         Surface(color = Color.Black) {
             HistoryScreen(
                 uiState = LiftIqUiState(
                     exercises = StarterExercises.all,
-                    allSets = sampleSets,
+                    allSets = day1Sets + day2Sets + day3Sets,
                     completedWorkouts = listOf(
                         CompletedWorkout(
                             session = WorkoutSession(
@@ -814,7 +860,25 @@ private fun HistoryScreenPreview() {
                                 startedAtEpochMs = now - 3_800_000L,
                                 endedAtEpochMs = now - 1_100_000L
                             ),
-                            sets = sampleSets
+                            sets = day1Sets
+                        ),
+                        CompletedWorkout(
+                            session = WorkoutSession(
+                                id = "w2",
+                                title = "Pull Day",
+                                startedAtEpochMs = now - HISTORY_DAY_MS - 3_800_000L,
+                                endedAtEpochMs = now - HISTORY_DAY_MS - 1_100_000L
+                            ),
+                            sets = day2Sets
+                        ),
+                        CompletedWorkout(
+                            session = WorkoutSession(
+                                id = "w3",
+                                title = "Leg Day",
+                                startedAtEpochMs = now - 2L * HISTORY_DAY_MS - 3_800_000L,
+                                endedAtEpochMs = now - 2L * HISTORY_DAY_MS - 1_100_000L
+                            ),
+                            sets = day3Sets
                         )
                     )
                 ),
