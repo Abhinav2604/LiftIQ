@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.AccessibilityNew
-import androidx.compose.material.icons.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.PrecisionManufacturing
 import androidx.compose.material.icons.rounded.SelfImprovement
@@ -40,31 +40,42 @@ import com.healthapp.liftiq.domain.model.MuscleGroup
  */
 @DrawableRes
 fun exerciseArtworkRes(exerciseId: String): Int? = when (exerciseId) {
+    "ab_wheel_rollout" -> R.drawable.ex_ab_wheel_rollout
     "arnold_press" -> R.drawable.ex_arnold_press
     "back_extension" -> R.drawable.ex_back_extension
     "back_squat" -> R.drawable.ex_back_squat
+    "band_curl" -> R.drawable.ex_band_curl
     "band_pull_apart" -> R.drawable.ex_band_pull_apart
     "barbell_curl" -> R.drawable.ex_barbell_curl
     "barbell_row" -> R.drawable.ex_barbell_row
     "barbell_shrug" -> R.drawable.ex_barbell_shrug
     "bench_press" -> R.drawable.ex_bench_press
     "bulgarian_split_squat" -> R.drawable.ex_bulgarian_split_squat
+    "cable_crunch" -> R.drawable.ex_cable_crunch
+    "cable_curl" -> R.drawable.ex_cable_curl
     "cable_fly" -> R.drawable.ex_cable_fly
     "cable_lateral_raise" -> R.drawable.ex_cable_lateral_raise
+    "cable_woodchop" -> R.drawable.ex_cable_woodchop
     "chest_dips" -> R.drawable.ex_chest_dips
     "chest_supported_row" -> R.drawable.ex_chest_supported_row
+    "close_grip_bench_press" -> R.drawable.ex_close_grip_bench_press
+    "dead_bug" -> R.drawable.ex_dead_bug
     "deadlift" -> R.drawable.ex_deadlift
     "decline_bench_press" -> R.drawable.ex_decline_bench_press
     "dumbbell_bench_press" -> R.drawable.ex_dumbbell_bench_press
     "dumbbell_shoulder_press" -> R.drawable.ex_dumbbell_shoulder_press
     "face_pull" -> R.drawable.ex_face_pull
+    "farmers_carry" -> R.drawable.ex_farmers_carry
     "front_squat" -> R.drawable.ex_front_squat
     "goblet_squat" -> R.drawable.ex_goblet_squat
     "hack_squat" -> R.drawable.ex_hack_squat
     "hammer_curl" -> R.drawable.ex_hammer_curl
+    "hanging_leg_raise" -> R.drawable.ex_hanging_leg_raise
     "hip_thrust" -> R.drawable.ex_hip_thrust
     "incline_barbell_bench" -> R.drawable.ex_incline_barbell_bench
+    "incline_dumbbell_curl" -> R.drawable.ex_incline_dumbbell_curl
     "incline_dumbbell_press" -> R.drawable.ex_incline_dumbbell_press
+    "inverted_row" -> R.drawable.ex_inverted_row
     "kettlebell_swing" -> R.drawable.ex_kettlebell_swing
     "landmine_press" -> R.drawable.ex_landmine_press
     "lat_pulldown" -> R.drawable.ex_lat_pulldown
@@ -77,22 +88,34 @@ fun exerciseArtworkRes(exerciseId: String): Int? = when (exerciseId) {
     "nordic_curl" -> R.drawable.ex_nordic_curl
     "overhead_press" -> R.drawable.ex_overhead_press
     "overhead_triceps_extension" -> R.drawable.ex_overhead_triceps_extension
+    "pallof_press" -> R.drawable.ex_pallof_press
     "pec_deck" -> R.drawable.ex_pec_deck
+    "plank" -> R.drawable.ex_plank
+    "preacher_curl" -> R.drawable.ex_preacher_curl
     "pull_up" -> R.drawable.ex_pull_up
     "push_up" -> R.drawable.ex_push_up
     "rack_pull" -> R.drawable.ex_rack_pull
+    "reverse_curl" -> R.drawable.ex_reverse_curl
+    "reverse_pec_deck" -> R.drawable.ex_reverse_pec_deck
     "romanian_deadlift" -> R.drawable.ex_romanian_deadlift
+    "russian_twist" -> R.drawable.ex_russian_twist
     "seated_cable_row" -> R.drawable.ex_seated_cable_row
     "seated_calf_raise" -> R.drawable.ex_seated_calf_raise
     "seated_leg_curl" -> R.drawable.ex_seated_leg_curl
+    "side_plank" -> R.drawable.ex_side_plank
     "single_arm_dumbbell_row" -> R.drawable.ex_single_arm_dumbbell_row
+    "skull_crusher" -> R.drawable.ex_skull_crusher
     "standing_calf_raise" -> R.drawable.ex_standing_calf_raise
     "step_up" -> R.drawable.ex_step_up
     "straight_arm_pulldown" -> R.drawable.ex_straight_arm_pulldown
     "sumo_deadlift" -> R.drawable.ex_sumo_deadlift
     "t_bar_row" -> R.drawable.ex_t_bar_row
+    "triceps_dips" -> R.drawable.ex_triceps_dips
+    "triceps_kickback" -> R.drawable.ex_triceps_kickback
+    "triceps_pushdown" -> R.drawable.ex_triceps_pushdown
     "upright_row" -> R.drawable.ex_upright_row
     "walking_lunge" -> R.drawable.ex_walking_lunge
+    "wrist_curl" -> R.drawable.ex_wrist_curl
     else -> null
 }
 
@@ -103,7 +126,7 @@ private fun fallbackVectorFor(equipment: String, muscleGroup: MuscleGroup): Imag
         "cable" in eq -> Icons.Rounded.SportsGymnastics
         "bodyweight" in eq -> when (muscleGroup) {
             MuscleGroup.CORE -> Icons.Rounded.SelfImprovement
-            MuscleGroup.LEGS -> Icons.Rounded.DirectionsRun
+            MuscleGroup.LEGS -> Icons.AutoMirrored.Rounded.DirectionsRun
             else -> Icons.Rounded.AccessibilityNew
         }
         "band" in eq -> Icons.Rounded.AccessibilityNew
