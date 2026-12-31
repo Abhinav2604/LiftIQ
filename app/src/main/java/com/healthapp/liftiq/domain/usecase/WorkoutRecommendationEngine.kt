@@ -3,9 +3,13 @@ package com.healthapp.liftiq.domain.usecase
 import com.healthapp.liftiq.domain.model.ExerciseRecommendation
 import com.healthapp.liftiq.domain.model.ReadinessState
 import com.healthapp.liftiq.domain.model.RecoveryMetrics
+import com.healthapp.liftiq.domain.model.TrainingGoal
+import com.healthapp.liftiq.domain.model.WeightUnit
 import com.healthapp.liftiq.domain.model.WorkoutSet
 import kotlin.math.abs
+import kotlin.math.round
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 class WorkoutRecommendationEngine(
     private val minTargetReps: Int = 8,
@@ -46,31 +50,64 @@ class WorkoutRecommendationEngine(
         }
     }
 
+    fun effectiveWeeklyJunkThreshold(
+        readiness: ReadinessState,
+        goal: TrainingGoal = TrainingGoal.HYPERTROPHY
+    ): Int {
+        return if (goal == TrainingGoal.HYPERTROPHY) {
+            if (readiness == ReadinessState.FATIGUED) fatiguedWeeklyJunkThreshold else defaultWeeklyJunkThreshold
+        } else {
+            if (readiness == ReadinessState.FATIGUED) goal.fatiguedWeeklyJunkThreshold else goal.defaultWeeklyJunkThreshold
+        }
+    }
+
     fun recommend(
         history: List<WorkoutSet>,
         weeklyMuscleGroupSets: Int = 0,
-        recovery: RecoveryMetrics? = null
+        recovery: RecoveryMetrics? = null,
+        goal: TrainingGoal = TrainingGoal.HYPERTROPHY,
+        weightUnit: WeightUnit = WeightUnit.KG
     ): ExerciseRecommendation {
+        val targetMinReps = if (goal == TrainingGoal.HYPERTROPHY) minTargetReps else goal.minTargetReps
+        val targetMaxReps = if (goal == TrainingGoal.HYPERTROPHY) maxTargetReps else goal.maxTargetReps
+        val effectiveRpeCeiling = if (goal == TrainingGoal.HYPERTROPHY) {
+            progressionRpeCeiling
+        } else {
+            goal.progressionRpeCeiling
+        }
+        val effectiveModerateRpeCeiling = if (goal == TrainingGoal.HYPERTROPHY) {
+            moderateProgressionRpeCeiling
+        } else {
+            goal.moderateProgressionRpeCeiling
+        }
+
         val readiness = computeReadiness(recovery)
         val readinessNote = buildReadinessContext(readiness, recovery)
 
         if (history.isEmpty()) {
+            val initialReps = if (goal == TrainingGoal.MAINTAIN) 8 else targetMinReps
+            val baselineMessage = if (goal == TrainingGoal.MAINTAIN) {
+                "No logged sets yet. Maintenance baseline: start with a comfortable working weight for " +
+                    "$initialReps clean reps around RPE 7."
+            } else {
+                "No logged sets yet. Start with a comfortable working weight for " +
+                    "$initialReps clean reps around RPE 7–8 to establish your baseline."
+            }
             val rationale = buildString {
                 if (readinessNote != null) {
                     append(readinessNote)
                     append(" ")
                 }
-                append(
-                    "No logged sets yet. Start with a comfortable working weight for " +
-                        "$minTargetReps clean reps around RPE 7–8 to establish your baseline."
-                )
+                append(baselineMessage)
             }
             return ExerciseRecommendation(
                 suggestedWeightKg = 0.0,
-                suggestedReps = minTargetReps,
+                suggestedReps = initialReps,
                 isJunkVolumeWarning = false,
                 readinessState = readiness,
-                rationale = rationale
+                rationale = rationale,
+                goal = goal,
+                weightUnit = weightUnit
             )
         }
 
@@ -99,18 +136,14 @@ class WorkoutRecommendationEngine(
         val isE1rmFlatOrDeclining = previousSessionBest != null &&
             latestSessionBest.estimatedOneRepMax <= previousSessionBest.estimatedOneRepMax
 
-        val effectiveWeeklyThreshold = if (readiness == ReadinessState.FATIGUED) {
-            fatiguedWeeklyJunkThreshold
-        } else {
-            defaultWeeklyJunkThreshold
-        }
+        val effectiveWeeklyThreshold = effectiveWeeklyJunkThreshold(readiness, goal)
 
         val isJunkVolumeWarning = weeklyMuscleGroupSets > effectiveWeeklyThreshold &&
             isE1rmFlatOrDeclining
 
         val isHighFatigue = latest.rpe >= fatigueRpeThreshold ||
             hasSharpRepDrop ||
-            (readiness == ReadinessState.FATIGUED && latest.rpe >= progressionRpeCeiling)
+            (readiness == ReadinessState.FATIGUED && latest.rpe >= effectiveRpeCeiling)
 
         val suggestedWeightKg: Double
         val suggestedReps: Int
@@ -118,8 +151,8 @@ class WorkoutRecommendationEngine(
 
         when {
             isHighFatigue -> {
-                suggestedWeightKg = roundToHalfKg((latest.weightKg * deloadFactor).coerceAtLeast(0.0))
-                suggestedReps = minTargetReps
+                suggestedWeightKg = computeDeloadedWeightKg(latest.weightKg, weightUnit)
+                suggestedReps = targetMinReps
                 val trigger = when {
                     hasSharpRepDrop ->
                         "a sharp rep drop (${previousSessionBest.reps} → ${latestSessionBest.reps} reps at ≤ load)"
@@ -129,47 +162,60 @@ class WorkoutRecommendationEngine(
                         "fatigued readiness combined with high effort (RPE ${formatOneDecimal(latest.rpe)})"
                 }
                 progressionRationale =
-                    "Deload 5% to ${formatWeight(suggestedWeightKg)} kg × $suggestedReps reps due to $trigger."
+                    "Deload 5% to ${formatWeightWithUnit(suggestedWeightKg, weightUnit)} × $suggestedReps reps due to $trigger."
+            }
+
+            goal == TrainingGoal.MAINTAIN -> {
+                suggestedWeightKg = latest.weightKg
+                suggestedReps = latest.reps.coerceIn(targetMinReps, targetMaxReps)
+                val formattedLoad = formatWeightWithUnit(suggestedWeightKg, weightUnit)
+                progressionRationale = if (readiness == ReadinessState.FATIGUED) {
+                    "Maintain mode while fatigued: hold $formattedLoad × $suggestedReps reps around RPE 7 to protect recovery."
+                } else {
+                    "Maintain goal: hold $formattedLoad × $suggestedReps reps around RPE 7–8 to preserve strength with low fatigue."
+                }
             }
 
             readiness == ReadinessState.FATIGUED -> {
                 suggestedWeightKg = latest.weightKg
-                suggestedReps = latest.reps.coerceIn(minTargetReps, maxTargetReps)
+                suggestedReps = latest.reps.coerceIn(targetMinReps, targetMaxReps)
                 progressionRationale =
-                    "Load increases capped while fatigued. Hold ${formatWeight(suggestedWeightKg)} kg " +
+                    "Load increases capped while fatigued. Hold ${formatWeightWithUnit(suggestedWeightKg, weightUnit)} " +
                         "and aim for $suggestedReps crisp reps."
             }
 
             readiness == ReadinessState.MODERATE -> {
-                if (latest.reps >= maxTargetReps && latest.rpe <= moderateProgressionRpeCeiling) {
-                    suggestedWeightKg = latest.weightKg + weightIncrementKg
-                    suggestedReps = minTargetReps
+                if (latest.reps >= targetMaxReps && latest.rpe <= effectiveModerateRpeCeiling) {
+                    suggestedWeightKg = computeProgressedWeightKg(latest.weightKg, weightUnit)
+                    suggestedReps = targetMinReps
+                    val incrementLabel = formatIncrementWithUnit(weightUnit)
                     progressionRationale =
-                        "Moderate readiness, but you hit $maxTargetReps reps at RPE ${formatOneDecimal(latest.rpe)} " +
-                            "(≤ ${formatOneDecimal(moderateProgressionRpeCeiling)}). Progress +${formatWeight(weightIncrementKg)} kg " +
-                            "to ${formatWeight(suggestedWeightKg)} kg × $suggestedReps reps."
+                        "Moderate readiness, but you hit $targetMaxReps reps at RPE ${formatOneDecimal(latest.rpe)} " +
+                            "(≤ ${formatOneDecimal(effectiveModerateRpeCeiling)}). Progress +$incrementLabel " +
+                            "to ${formatWeightWithUnit(suggestedWeightKg, weightUnit)} × $suggestedReps reps."
                 } else {
                     suggestedWeightKg = latest.weightKg
-                    suggestedReps = (latest.reps + 1).coerceIn(minTargetReps, maxTargetReps)
+                    suggestedReps = (latest.reps + 1).coerceIn(targetMinReps, targetMaxReps)
                     progressionRationale =
-                        "Moderate readiness: hold ${formatWeight(suggestedWeightKg)} kg and push for " +
-                            "$suggestedReps reps (need $maxTargetReps reps at RPE ≤ ${formatOneDecimal(moderateProgressionRpeCeiling)} to add weight)."
+                        "Moderate readiness: hold ${formatWeightWithUnit(suggestedWeightKg, weightUnit)} and push for " +
+                            "$suggestedReps reps (need $targetMaxReps reps at RPE ≤ ${formatOneDecimal(effectiveModerateRpeCeiling)} to add weight)."
                 }
             }
 
             else -> {
-                if (latest.reps >= maxTargetReps && latest.rpe <= progressionRpeCeiling) {
-                    suggestedWeightKg = latest.weightKg + weightIncrementKg
-                    suggestedReps = minTargetReps
+                if (latest.reps >= targetMaxReps && latest.rpe <= effectiveRpeCeiling) {
+                    suggestedWeightKg = computeProgressedWeightKg(latest.weightKg, weightUnit)
+                    suggestedReps = targetMinReps
+                    val incrementLabel = formatIncrementWithUnit(weightUnit)
                     progressionRationale =
                         "You topped out at ${latest.reps} reps at RPE ${formatOneDecimal(latest.rpe)}. " +
-                            "Progress +${formatWeight(weightIncrementKg)} kg to ${formatWeight(suggestedWeightKg)} kg × $suggestedReps reps."
+                            "Progress +$incrementLabel to ${formatWeightWithUnit(suggestedWeightKg, weightUnit)} × $suggestedReps reps."
                 } else {
                     suggestedWeightKg = latest.weightKg
-                    suggestedReps = (latest.reps + 1).coerceIn(minTargetReps, maxTargetReps)
+                    suggestedReps = (latest.reps + 1).coerceIn(targetMinReps, targetMaxReps)
                     progressionRationale =
-                        "Hold ${formatWeight(suggestedWeightKg)} kg and target $suggestedReps reps " +
-                            "(reach $maxTargetReps reps at RPE ≤ ${formatOneDecimal(progressionRpeCeiling)} to add weight)."
+                        "Hold ${formatWeightWithUnit(suggestedWeightKg, weightUnit)} and target $suggestedReps reps " +
+                            "(reach $targetMaxReps reps at RPE ≤ ${formatOneDecimal(effectiveRpeCeiling)} to add weight)."
                 }
             }
         }
@@ -194,7 +240,9 @@ class WorkoutRecommendationEngine(
             suggestedReps = suggestedReps,
             isJunkVolumeWarning = isJunkVolumeWarning,
             readinessState = readiness,
-            rationale = rationale
+            rationale = rationale,
+            goal = goal,
+            weightUnit = weightUnit
         )
     }
 
@@ -226,21 +274,55 @@ class WorkoutRecommendationEngine(
         return "$label$detailSuffix."
     }
 
+    private fun computeDeloadedWeightKg(currentWeightKg: Double, weightUnit: WeightUnit): Double {
+        val rawKg = (currentWeightKg * deloadFactor).coerceAtLeast(0.0)
+        return when (weightUnit) {
+            WeightUnit.KG -> roundToHalfKg(rawKg)
+            WeightUnit.LBS -> weightUnit.toKg(round(weightUnit.fromKg(rawKg)).coerceAtLeast(0.0))
+        }
+    }
+
+    private fun computeProgressedWeightKg(currentWeightKg: Double, weightUnit: WeightUnit): Double {
+        return when (weightUnit) {
+            WeightUnit.KG -> currentWeightKg + weightIncrementKg
+            WeightUnit.LBS -> {
+                val nextDisplayLbs = roundToTenth(
+                    weightUnit.fromKg(currentWeightKg) + weightUnit.defaultProgressionIncrementDisplay
+                )
+                weightUnit.toKg(nextDisplayLbs)
+            }
+        }
+    }
+
     private fun roundToHalfKg(value: Double): Double = (value * 2.0).roundToInt() / 2.0
 
+    private fun roundToTenth(value: Double): Double = (value * 10.0).roundToLong() / 10.0
+
+    private fun formatIncrementWithUnit(weightUnit: WeightUnit): String = when (weightUnit) {
+        WeightUnit.KG -> "${formatWeight(weightIncrementKg)} ${weightUnit.symbol}"
+        WeightUnit.LBS -> "${formatWeight(weightUnit.defaultProgressionIncrementDisplay)} ${weightUnit.symbol}"
+    }
+
+    private fun formatWeightWithUnit(weightKg: Double, weightUnit: WeightUnit): String =
+        "${formatWeight(weightUnit.fromKg(weightKg))} ${weightUnit.symbol}"
+
     private fun formatOneDecimal(value: Double): String {
-        val tenths = (value * 10.0).roundToInt()
-        val whole = tenths / 10
-        val frac = abs(tenths % 10)
-        return "$whole.$frac"
+        val tenths = (value * 10.0).roundToLong()
+        if (tenths == 0L) return "0.0"
+        val sign = if (tenths < 0L) "-" else ""
+        val absTenths = abs(tenths)
+        return "$sign${absTenths / 10L}.${absTenths % 10L}"
     }
 
     private fun formatWeight(value: Double): String {
-        val rounded = (value * 10.0).roundToInt()
-        return if (rounded % 10 == 0) {
-            "${rounded / 10}"
+        val rounded = (value * 10.0).roundToLong()
+        if (rounded == 0L) return "0"
+        val sign = if (rounded < 0L) "-" else ""
+        val absTenths = abs(rounded)
+        return if (absTenths % 10L == 0L) {
+            "$sign${absTenths / 10L}"
         } else {
-            formatOneDecimal(value)
+            "$sign${absTenths / 10L}.${absTenths % 10L}"
         }
     }
 }

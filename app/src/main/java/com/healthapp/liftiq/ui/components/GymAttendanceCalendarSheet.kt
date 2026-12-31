@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import com.healthapp.liftiq.domain.GymAttendanceCalculator
 import com.healthapp.liftiq.domain.GymAttendanceSummary
 import com.healthapp.liftiq.domain.model.CompletedWorkout
+import com.healthapp.liftiq.domain.model.WeightUnit
 import com.healthapp.liftiq.domain.model.WorkoutSession
 import com.healthapp.liftiq.domain.model.WorkoutSet
 import com.healthapp.liftiq.ui.theme.LiftIqTheme
@@ -79,7 +80,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
-import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 @Composable
 fun WeeklyStreakCard(
@@ -274,7 +275,8 @@ fun WeeklyStreakCard(
 fun GymAttendanceCalendarSheet(
     summary: GymAttendanceSummary,
     onSelectWorkout: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    weightUnit: WeightUnit = WeightUnit.KG
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -286,6 +288,7 @@ fun GymAttendanceCalendarSheet(
     ) {
         GymAttendanceCalendarSheetContent(
             summary = summary,
+            weightUnit = weightUnit,
             onSelectWorkout = onSelectWorkout,
             onDismiss = onDismiss
         )
@@ -296,7 +299,8 @@ fun GymAttendanceCalendarSheet(
 private fun GymAttendanceCalendarSheetContent(
     summary: GymAttendanceSummary,
     onSelectWorkout: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    weightUnit: WeightUnit = WeightUnit.KG
 ) {
     val locale = Locale.getDefault()
     val readinessColors = MaterialTheme.readinessColors
@@ -629,6 +633,7 @@ private fun GymAttendanceCalendarSheetContent(
                     selectedWorkouts.forEach { workout ->
                         CompactCalendarWorkoutCard(
                             workout = workout,
+                            weightUnit = weightUnit,
                             onClick = { onSelectWorkout(workout.session.id) }
                         )
                     }
@@ -844,6 +849,7 @@ private fun CalendarLegendItem(
 @Composable
 private fun CompactCalendarWorkoutCard(
     workout: CompletedWorkout,
+    weightUnit: WeightUnit,
     onClick: () -> Unit
 ) {
     val setUnit = if (workout.totalSets == 1) "set" else "sets"
@@ -908,7 +914,7 @@ private fun CompactCalendarWorkoutCard(
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
-                            text = formatVolume(workout.totalVolumeKg),
+                            text = formatVolume(workout.totalVolumeKg, weightUnit),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFeatureSettings = "tnum"
                             ),
@@ -958,9 +964,10 @@ private fun formatDuration(durationMs: Long): String {
     }
 }
 
-private fun formatVolume(volumeKg: Double): String {
-    val safe = if (volumeKg.isFinite()) volumeKg.coerceAtLeast(0.0).roundToInt() else 0
-    return "${NumberFormat.getIntegerInstance(Locale.getDefault()).format(safe)} kg"
+private fun formatVolume(volumeKg: Double, weightUnit: WeightUnit): String {
+    val converted = weightUnit.fromKg(volumeKg)
+    val safe = if (converted.isFinite()) converted.coerceAtLeast(0.0).roundToLong() else 0L
+    return "${NumberFormat.getIntegerInstance(Locale.getDefault()).format(safe)} ${weightUnit.symbol}"
 }
 
 @Preview(showBackground = true)

@@ -51,6 +51,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
@@ -79,6 +80,7 @@ import com.healthapp.liftiq.domain.model.MovementPattern
 import com.healthapp.liftiq.domain.model.Routine
 import com.healthapp.liftiq.domain.model.RoutineExercise
 import com.healthapp.liftiq.domain.model.RoutineSetTemplate
+import com.healthapp.liftiq.domain.model.WeightUnit
 import com.healthapp.liftiq.domain.model.WorkoutSet
 import com.healthapp.liftiq.domain.usecase.MovementVarietyAnalyzer
 import com.healthapp.liftiq.ui.components.CustomExerciseDraft
@@ -91,7 +93,7 @@ import com.healthapp.liftiq.ui.components.SectionLabel
 import com.healthapp.liftiq.ui.components.StatusPill
 import com.healthapp.liftiq.ui.components.TargetMuscles
 import com.healthapp.liftiq.ui.components.VarietyNudgeCard
-import com.healthapp.liftiq.ui.components.formatWeightKg
+import com.healthapp.liftiq.ui.components.formatWeightValue
 import com.healthapp.liftiq.ui.theme.readinessColors
 
 private const val MAX_ROUTINE_SETS = 15
@@ -117,6 +119,7 @@ fun RoutineBuilderDialog(
     lastSessionSetsByExercise: Map<String, List<WorkoutSet>>,
     allSets: List<WorkoutSet>,
     completedWorkouts: List<CompletedWorkout>,
+    weightUnit: WeightUnit = WeightUnit.KG,
     onDismiss: () -> Unit,
     onSave: (name: String, items: List<RoutineExercise>) -> Unit,
     onDelete: (() -> Unit)? = null,
@@ -138,7 +141,7 @@ fun RoutineBuilderDialog(
         return if (lastSets.isNotEmpty()) {
             lastSets.take(MAX_ROUTINE_SETS).map { s ->
                 allocateRow(
-                    weightText = formatWeightKg(s.weightKg),
+                    weightText = formatWeightValue(s.weightKg, weightUnit),
                     repsText = s.reps.coerceIn(1, 1000).toString()
                 )
             }
@@ -150,6 +153,7 @@ fun RoutineBuilderDialog(
     }
 
     var routineName by remember(initial?.id) { mutableStateOf(initial?.name.orEmpty()) }
+    var activeUnit by remember(initial?.id) { mutableStateOf(weightUnit) }
     val draft = remember(initial?.id) {
         mutableStateListOf<DraftRoutineExercise>().apply {
             if (initial != null) {
@@ -158,7 +162,7 @@ fun RoutineBuilderDialog(
                     val rows = templates.map { tpl ->
                         allocateRow(
                             weightText = tpl.weightKg?.takeIf { it.isFinite() && it >= 0.0 }
-                                ?.let { formatWeightKg(it) }
+                                ?.let { formatWeightValue(it, weightUnit) }
                                 .orEmpty(),
                             repsText = tpl.reps.coerceIn(1, 1000).toString()
                         )
@@ -172,6 +176,25 @@ fun RoutineBuilderDialog(
                     )
                 }
             }
+        }
+    }
+    LaunchedEffect(weightUnit) {
+        if (activeUnit != weightUnit) {
+            val previousUnit = activeUnit
+            for (i in draft.indices) {
+                val ex = draft[i]
+                val convertedRows = ex.rows.map { row ->
+                    val parsed = row.weightText.toDoubleOrNull()
+                    if (parsed != null && parsed.isFinite() && parsed >= 0.0) {
+                        val canonicalKg = previousUnit.toKg(parsed)
+                        row.copy(weightText = formatWeightValue(canonicalKg, weightUnit))
+                    } else {
+                        row
+                    }
+                }
+                draft[i] = ex.copy(rows = convertedRows)
+            }
+            activeUnit = weightUnit
         }
     }
     var showPickerSheet by remember { mutableStateOf(false) }
@@ -272,7 +295,10 @@ fun RoutineBuilderDialog(
                                             RoutineSetTemplate(
                                                 weightKg = row.weightText
                                                     .toDoubleOrNull()
-                                                    ?.takeIf { w -> w.isFinite() && w >= 0.0 && w <= 2000.0 },
+                                                    ?.takeIf { w ->
+                                                        w.isFinite() && w in 0.0..weightUnit.maxSetWeightDisplay
+                                                    }
+                                                    ?.let { weightUnit.toKg(it) },
                                                 reps = row.repsText
                                                     .toIntOrNull()
                                                     ?.coerceIn(1, 1000) ?: 8
@@ -460,6 +486,7 @@ fun RoutineBuilderDialog(
                                     totalCount = draft.size,
                                     exercise = exercise,
                                     item = item,
+                                    weightUnit = weightUnit,
                                     isOverlapping = isOverlapping,
                                     overlapBorderColor = amber.copy(alpha = 0.55f),
                                     onMoveUp = {
@@ -547,6 +574,7 @@ fun RoutineBuilderDialog(
                     lastSessionSetsByExercise = lastSessionSetsByExercise,
                     allSets = allSets,
                     completedWorkouts = completedWorkouts,
+                    weightUnit = weightUnit,
                     alreadyAddedIds = selectedIds,
                     overlapWarnings = overlapWarnings,
                     onPickExercise = { candidate ->
@@ -621,6 +649,7 @@ private fun RoutineDraftExerciseCard(
     totalCount: Int,
     exercise: Exercise,
     item: DraftRoutineExercise,
+    weightUnit: WeightUnit,
     isOverlapping: Boolean,
     overlapBorderColor: androidx.compose.ui.graphics.Color,
     onMoveUp: () -> Unit,
@@ -770,7 +799,7 @@ private fun RoutineDraftExerciseCard(
                 )
             }
 
-            // Set table header: SET | SAVED KG | REPS | ✕
+            // Set table header: SET | SAVED <UNIT> | REPS | ✕
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
                     modifier = Modifier
@@ -787,7 +816,7 @@ private fun RoutineDraftExerciseCard(
                         modifier = Modifier.width(30.dp)
                     )
                     Text(
-                        text = "SAVED KG",
+                        text = "SAVED ${weightUnit.shortLabel}",
                         style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.6.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -837,7 +866,7 @@ private fun RoutineDraftExerciseCard(
                                 },
                                 placeholder = "—",
                                 keyboardType = KeyboardType.Decimal,
-                                contentDesc = "Set ${rowIndex + 1} saved weight in kg for ${exercise.name}",
+                                contentDesc = "Set ${rowIndex + 1} saved weight in ${weightUnit.symbol} for ${exercise.name}",
                                 modifier = Modifier.weight(1f)
                             )
 

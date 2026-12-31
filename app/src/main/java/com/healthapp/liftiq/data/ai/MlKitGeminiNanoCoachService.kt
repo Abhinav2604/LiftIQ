@@ -12,8 +12,10 @@ import com.healthapp.liftiq.domain.model.Exercise
 import com.healthapp.liftiq.domain.model.ExerciseRecommendation
 import com.healthapp.liftiq.domain.model.ReadinessState
 import com.healthapp.liftiq.domain.model.RecoveryMetrics
+import com.healthapp.liftiq.domain.model.TrainingGoal
 import com.healthapp.liftiq.domain.model.WorkoutSet
-import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -201,7 +203,7 @@ class MlKitGeminiNanoCoachService(
         }
     }
 
-    private fun buildGroundedPrompt(
+    internal fun buildGroundedPrompt(
         exercise: Exercise,
         recommendation: ExerciseRecommendation,
         recentSets: List<WorkoutSet>,
@@ -210,12 +212,13 @@ class MlKitGeminiNanoCoachService(
         val safeExerciseName = sanitizePromptField(exercise.name)
         val safeEquipment = sanitizePromptField(exercise.equipment)
         val safeMuscleGroup = sanitizePromptField(exercise.muscleGroup.displayName)
-        val suggestedWeight = formatNumber(recommendation.suggestedWeightKg)
+        val weightUnit = recommendation.weightUnit
+        val suggestedWeight = formatNumber(weightUnit.fromKg(recommendation.suggestedWeightKg))
         val setsSummary = if (recentSets.isEmpty()) {
             "none logged yet"
         } else {
             recentSets.take(5).joinToString("; ") { set ->
-                "${formatNumber(set.weightKg)} kg x ${set.reps} reps @ RPE ${formatNumber(set.rpe)}"
+                "${formatNumber(weightUnit.fromKg(set.weightKg))} ${weightUnit.symbol} x ${set.reps} reps @ RPE ${formatNumber(set.rpe)}"
             }
         }
 
@@ -232,7 +235,8 @@ class MlKitGeminiNanoCoachService(
             Exercise name (data): "$safeExerciseName"
             Muscle group (data): "$safeMuscleGroup"
             Equipment (data): "$safeEquipment"
-            Computed target: $suggestedWeight kg for ${recommendation.suggestedReps} reps
+            Training goal: ${recommendation.goal.displayName}
+            Computed target: $suggestedWeight ${weightUnit.symbol} for ${recommendation.suggestedReps} reps
             Readiness state: ${recommendation.readinessState.name}
             Engine rationale: ${recommendation.rationale}
             Junk volume warning: ${if (recommendation.isJunkVolumeWarning) "YES" else "NO"}
@@ -241,26 +245,55 @@ class MlKitGeminiNanoCoachService(
         """.trimIndent()
     }
 
-    private fun buildFallbackNote(
+    internal fun buildFallbackNote(
         exercise: Exercise,
         recommendation: ExerciseRecommendation,
         recentSets: List<WorkoutSet>,
         recovery: RecoveryMetrics?
     ): String {
-        val target = "${formatNumber(recommendation.suggestedWeightKg)} kg x ${recommendation.suggestedReps} reps"
+        val weightUnit = recommendation.weightUnit
+        val target = "${formatNumber(weightUnit.fromKg(recommendation.suggestedWeightKg))} ${weightUnit.symbol} x ${recommendation.suggestedReps} reps"
         val readinessClause = when (recommendation.readinessState) {
-            ReadinessState.OPTIMAL -> "Your recovery signals look strong, supporting progression on ${exercise.name}."
-            ReadinessState.MODERATE -> "Your recovery looks steady, so focus on crisp technique and controlled reps on ${exercise.name}."
+            ReadinessState.OPTIMAL -> when (recommendation.goal) {
+                TrainingGoal.STRENGTH ->
+                    "Your recovery signals look strong, supporting heavy strength work on ${exercise.name}."
+                TrainingGoal.MAINTAIN ->
+                    "Your recovery signals look strong—stay consistent on ${exercise.name} to maintain strength with low fatigue."
+                TrainingGoal.HYPERTROPHY ->
+                    "Your recovery signals look strong, supporting progression on ${exercise.name}."
+            }
+            ReadinessState.MODERATE -> when (recommendation.goal) {
+                TrainingGoal.STRENGTH ->
+                    "Your recovery looks steady, so focus on tight bracing and fast bar speed on ${exercise.name}."
+                TrainingGoal.MAINTAIN ->
+                    "Your recovery looks steady, so keep reps smooth and submaximal on ${exercise.name} to maintain performance."
+                TrainingGoal.HYPERTROPHY ->
+                    "Your recovery looks steady, so focus on crisp technique and controlled reps on ${exercise.name}."
+            }
             ReadinessState.FATIGUED -> {
                 val sleepHint = recovery?.sleepHours?.let { " with ${formatNumber(it)} h sleep" }.orEmpty()
                 "Fatigue signals are elevated$sleepHint, so holding load conservatively protects performance on ${exercise.name}."
             }
-            ReadinessState.UNKNOWN -> "No wearable recovery data is available yet, so this target is based on your logged lift history."
+            ReadinessState.UNKNOWN -> when (recommendation.goal) {
+                TrainingGoal.STRENGTH ->
+                    "No wearable recovery data is available yet, so this strength target is based on your logged lift history."
+                TrainingGoal.MAINTAIN ->
+                    "No wearable recovery data is available yet, so this maintenance target holds your logged baseline."
+                TrainingGoal.HYPERTROPHY ->
+                    "No wearable recovery data is available yet, so this target is based on your logged lift history."
+            }
         }
         val volumeClause = if (recommendation.isJunkVolumeWarning) {
             " Recent sets show high fatigue or diminishing returns—stop once bar speed slows and keep form strict."
         } else if (recentSets.isNotEmpty()) {
-            " Aim for $target with 1–2 reps in reserve and consistent tempo across your working sets."
+            when (recommendation.goal) {
+                TrainingGoal.MAINTAIN ->
+                    " Aim for $target at RPE 7–8 with smooth tempo to hold strength without excess fatigue."
+                TrainingGoal.STRENGTH ->
+                    " Aim for $target with strong bracing and clean bar speed across your working sets."
+                TrainingGoal.HYPERTROPHY ->
+                    " Aim for $target with 1–2 reps in reserve and consistent tempo across your working sets."
+            }
         } else {
             " Start with $target to establish a clean working baseline with smooth reps."
         }
@@ -268,10 +301,15 @@ class MlKitGeminiNanoCoachService(
     }
 
     private fun formatNumber(value: Double): String {
-        return if (value % 1.0 == 0.0) {
-            value.toInt().toString()
+        if (!value.isFinite()) return "0"
+        val tenths = (value * 10.0).roundToLong()
+        if (tenths == 0L) return "0"
+        val sign = if (tenths < 0L) "-" else ""
+        val absTenths = abs(tenths)
+        return if (absTenths % 10L == 0L) {
+            "$sign${absTenths / 10L}"
         } else {
-            String.format(Locale.US, "%.1f", value)
+            "$sign${absTenths / 10L}.${absTenths % 10L}"
         }
     }
 

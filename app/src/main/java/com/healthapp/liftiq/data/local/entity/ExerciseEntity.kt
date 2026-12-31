@@ -18,7 +18,9 @@ data class ExerciseEntity(
     val primaryTargets: String?,
     val secondaryTargets: String?,
     val emphasis: String?,
-    val instructions: String? = null
+    val instructions: String? = null,
+    val parentExerciseId: String? = null,
+    val variationLabel: String? = null
 ) {
     fun toDomain(): Exercise = Exercise(
         id = id,
@@ -32,7 +34,9 @@ data class ExerciseEntity(
         primaryTargets = parseTargets(primaryTargets),
         secondaryTargets = parseTargets(secondaryTargets),
         emphasis = emphasis.orEmpty(),
-        instructions = decodeInstructions(instructions)
+        instructions = decodeInstructions(instructions),
+        parentExerciseId = parentExerciseId?.trim()?.ifEmpty { null },
+        variationLabel = variationLabel?.trim()?.ifEmpty { null }
     )
 
     companion object {
@@ -46,7 +50,9 @@ data class ExerciseEntity(
             primaryTargets = exercise.primaryTargets.joinToString(",") { it.name },
             secondaryTargets = exercise.secondaryTargets.joinToString(",") { it.name },
             emphasis = exercise.emphasis,
-            instructions = encodeInstructions(exercise.instructions)
+            instructions = encodeInstructions(exercise.instructions),
+            parentExerciseId = exercise.parentExerciseId?.trim()?.ifEmpty { null },
+            variationLabel = exercise.variationLabel?.trim()?.ifEmpty { null }
         )
 
         /** Steps are stored newline-separated; newlines inside a step are flattened to spaces. */

@@ -3,6 +3,8 @@ package com.healthapp.liftiq.domain
 import com.healthapp.liftiq.domain.model.ReadinessState
 import com.healthapp.liftiq.domain.model.RecoveryMetrics
 import com.healthapp.liftiq.domain.model.RecoverySource
+import com.healthapp.liftiq.domain.model.TrainingGoal
+import com.healthapp.liftiq.domain.model.WeightUnit
 import com.healthapp.liftiq.domain.model.WorkoutSet
 import com.healthapp.liftiq.domain.usecase.WorkoutRecommendationEngine
 import org.junit.Assert.assertEquals
@@ -305,5 +307,153 @@ class WorkoutRecommendationEngineTest {
 
         val negativeReps = set("s5", "sess1", weightKg = 100.0, reps = -3, rpe = 8.0, performedAtEpochMs = 1L)
         assertEquals(0.0, negativeReps.estimatedOneRepMax, 0.0001)
+    }
+
+    @Test
+    fun strengthGoal_usesFourToSixRepRange_andTwelveOrTenJunkThresholds() {
+        val emptyRec = engine.recommend(history = emptyList(), goal = TrainingGoal.STRENGTH)
+        assertEquals(4, emptyRec.suggestedReps)
+        assertEquals(TrainingGoal.STRENGTH, emptyRec.goal)
+        assertTrue(emptyRec.rationale.contains("4 clean reps"))
+
+        val progressHistory = listOf(
+            set(id = "s1", sessionId = "sess1", weightKg = 100.0, reps = 6, rpe = 8.5, performedAtEpochMs = 1_000L)
+        )
+        val progressed = engine.recommend(history = progressHistory, goal = TrainingGoal.STRENGTH)
+        assertEquals(102.5, progressed.suggestedWeightKg, 0.001)
+        assertEquals(4, progressed.suggestedReps)
+        assertTrue(progressed.rationale.contains("+2.5 kg"))
+
+        val buildHistory = listOf(
+            set(id = "s1", sessionId = "sess1", weightKg = 100.0, reps = 4, rpe = 8.0, performedAtEpochMs = 1_000L)
+        )
+        val build = engine.recommend(history = buildHistory, goal = TrainingGoal.STRENGTH)
+        assertEquals(100.0, build.suggestedWeightKg, 0.001)
+        assertEquals(5, build.suggestedReps)
+
+        assertEquals(12, engine.effectiveWeeklyJunkThreshold(ReadinessState.OPTIMAL, TrainingGoal.STRENGTH))
+        assertEquals(10, engine.effectiveWeeklyJunkThreshold(ReadinessState.FATIGUED, TrainingGoal.STRENGTH))
+
+        val flatHistory = listOf(
+            set(id = "s1", sessionId = "sess1", weightKg = 100.0, reps = 5, rpe = 8.0, performedAtEpochMs = 1_000L),
+            set(id = "s2", sessionId = "sess2", weightKg = 100.0, reps = 5, rpe = 8.0, performedAtEpochMs = 2_000L)
+        )
+        assertFalse(engine.recommend(flatHistory, weeklyMuscleGroupSets = 12, goal = TrainingGoal.STRENGTH).isJunkVolumeWarning)
+        val overDefault = engine.recommend(flatHistory, weeklyMuscleGroupSets = 13, goal = TrainingGoal.STRENGTH)
+        assertTrue(overDefault.isJunkVolumeWarning)
+        assertTrue(overDefault.rationale.contains("12-set threshold"))
+
+        val fatigued = RecoveryMetrics(sleepHours = 5.0, source = RecoverySource.MANUAL)
+        assertFalse(
+            engine.recommend(flatHistory, weeklyMuscleGroupSets = 10, recovery = fatigued, goal = TrainingGoal.STRENGTH)
+                .isJunkVolumeWarning
+        )
+        val overFatigued = engine.recommend(
+            flatHistory,
+            weeklyMuscleGroupSets = 11,
+            recovery = fatigued,
+            goal = TrainingGoal.STRENGTH
+        )
+        assertTrue(overFatigued.isJunkVolumeWarning)
+        assertTrue(overFatigued.rationale.contains("10-set threshold"))
+    }
+
+    @Test
+    fun maintainGoal_holdsLoadAndReps_deloadsOnlyOnHighFatigue_andUsesTenOrEightThresholds() {
+        val emptyRec = engine.recommend(history = emptyList(), goal = TrainingGoal.MAINTAIN)
+        assertEquals(8, emptyRec.suggestedReps)
+        assertEquals(TrainingGoal.MAINTAIN, emptyRec.goal)
+        assertTrue(emptyRec.rationale.contains("Maintenance baseline"))
+        assertTrue(emptyRec.rationale.contains("RPE 7"))
+
+        val topRepHistory = listOf(
+            set(id = "s1", sessionId = "sess1", weightKg = 100.0, reps = 10, rpe = 7.5, performedAtEpochMs = 1_000L)
+        )
+        val optimalHold = engine.recommend(
+            history = topRepHistory,
+            recovery = RecoveryMetrics(sleepHours = 8.0, source = RecoverySource.MANUAL),
+            goal = TrainingGoal.MAINTAIN
+        )
+        assertEquals(100.0, optimalHold.suggestedWeightKg, 0.001)
+        assertEquals(10, optimalHold.suggestedReps)
+        assertTrue(optimalHold.rationale.contains("Maintain goal: hold 100 kg × 10 reps"))
+
+        val fatiguedHold = engine.recommend(
+            history = listOf(set("s1", "sess1", 100.0, 8, 7.5, 1_000L)),
+            recovery = RecoveryMetrics(sleepHours = 5.0, source = RecoverySource.MANUAL),
+            goal = TrainingGoal.MAINTAIN
+        )
+        assertEquals(ReadinessState.FATIGUED, fatiguedHold.readinessState)
+        assertEquals(100.0, fatiguedHold.suggestedWeightKg, 0.001)
+        assertEquals(8, fatiguedHold.suggestedReps)
+        assertTrue(fatiguedHold.rationale.contains("Maintain mode while fatigued"))
+
+        val fatiguedDeload = engine.recommend(
+            history = listOf(set("s1", "sess1", 100.0, 8, 8.0, 1_000L)),
+            recovery = RecoveryMetrics(sleepHours = 5.0, source = RecoverySource.MANUAL),
+            goal = TrainingGoal.MAINTAIN
+        )
+        assertEquals(95.0, fatiguedDeload.suggestedWeightKg, 0.001)
+        assertEquals(6, fatiguedDeload.suggestedReps)
+        assertTrue(fatiguedDeload.rationale.contains("Deload 5%"))
+
+        val highRpeDeload = engine.recommend(
+            history = listOf(set("s1", "sess1", 100.0, 8, 9.5, 1_000L)),
+            goal = TrainingGoal.MAINTAIN
+        )
+        assertEquals(95.0, highRpeDeload.suggestedWeightKg, 0.001)
+        assertEquals(6, highRpeDeload.suggestedReps)
+
+        assertEquals(10, engine.effectiveWeeklyJunkThreshold(ReadinessState.OPTIMAL, TrainingGoal.MAINTAIN))
+        assertEquals(8, engine.effectiveWeeklyJunkThreshold(ReadinessState.FATIGUED, TrainingGoal.MAINTAIN))
+    }
+
+    @Test
+    fun lbsUnit_addsFiveLbs_roundsDeloadToOneLb_andFormatsRationaleInLbs() {
+        val history135 = listOf(
+            set(
+                id = "s1",
+                sessionId = "sess1",
+                weightKg = WeightUnit.LBS.toKg(135.0),
+                reps = 10,
+                rpe = 8.0,
+                performedAtEpochMs = 1_000L
+            )
+        )
+        val progressed = engine.recommend(history = history135, weightUnit = WeightUnit.LBS)
+        assertEquals(WeightUnit.LBS, progressed.weightUnit)
+        assertEquals(140.0, WeightUnit.LBS.fromKg(progressed.suggestedWeightKg), 0.001)
+        assertEquals(8, progressed.suggestedReps)
+        assertTrue(progressed.rationale.contains("+5 lbs"))
+        assertTrue(progressed.rationale.contains("140 lbs"))
+
+        // 185 * 0.95 = 175.75 -> rounds to 176 lbs
+        val history185 = listOf(
+            set(
+                id = "s2",
+                sessionId = "sess1",
+                weightKg = WeightUnit.LBS.toKg(185.0),
+                reps = 8,
+                rpe = 9.5,
+                performedAtEpochMs = 1_000L
+            )
+        )
+        val deloaded = engine.recommend(history = history185, weightUnit = WeightUnit.LBS)
+        assertEquals(176.0, WeightUnit.LBS.fromKg(deloaded.suggestedWeightKg), 0.001)
+        assertTrue(deloaded.rationale.contains("176 lbs"))
+    }
+
+    @Test
+    fun hypertrophyGoal_preservesConstructorOverrides() {
+        val custom = WorkoutRecommendationEngine(
+            minTargetReps = 10,
+            maxTargetReps = 12,
+            defaultWeeklyJunkThreshold = 20,
+            fatiguedWeeklyJunkThreshold = 15
+        )
+        assertEquals(20, custom.effectiveWeeklyJunkThreshold(ReadinessState.OPTIMAL, TrainingGoal.HYPERTROPHY))
+        assertEquals(15, custom.effectiveWeeklyJunkThreshold(ReadinessState.FATIGUED, TrainingGoal.HYPERTROPHY))
+        val rec = custom.recommend(emptyList(), goal = TrainingGoal.HYPERTROPHY)
+        assertEquals(10, rec.suggestedReps)
     }
 }

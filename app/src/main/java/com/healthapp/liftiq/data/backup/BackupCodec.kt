@@ -7,6 +7,7 @@ import com.healthapp.liftiq.data.local.entity.WorkoutSessionEntity
 import com.healthapp.liftiq.data.local.entity.WorkoutSetEntity
 import com.healthapp.liftiq.domain.catalog.StarterExercises
 import com.healthapp.liftiq.domain.model.RoutineSetTemplate
+import com.healthapp.liftiq.domain.model.WeightUnit
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -39,7 +40,7 @@ object BackupCodec {
     const val MAX_TARGETS_PER_LIST = 50
 
     const val MIN_WEIGHT_KG = 0.0
-    const val MAX_WEIGHT_KG = 2_000.0
+    const val MAX_WEIGHT_KG = WeightUnit.MAX_SET_WEIGHT_KG
     const val MIN_REPS = 1
     const val MAX_REPS = 1_000
     const val MIN_RPE = 1.0
@@ -201,6 +202,22 @@ object BackupCodec {
             exercise.emphasis?.let { emphasis ->
                 requireBackup(emphasis.length <= MAX_NAME_LENGTH) {
                     "Exercise emphasis is too long (max $MAX_NAME_LENGTH characters)."
+                }
+            }
+            exercise.parentExerciseId?.let { parentId ->
+                requireBackup(parentId.length <= MAX_ID_LENGTH) {
+                    "Exercise parent ID is too long (max $MAX_ID_LENGTH characters)."
+                }
+                val normalizedParentId = parentId.trim()
+                if (normalizedParentId.isNotEmpty()) {
+                    requireBackup(normalizedParentId != exercise.id) {
+                        "Exercise parent ID cannot reference itself."
+                    }
+                }
+            }
+            exercise.variationLabel?.let { label ->
+                requireBackup(label.length <= MAX_NAME_LENGTH) {
+                    "Exercise variation label is too long (max $MAX_NAME_LENGTH characters)."
                 }
             }
             exercise.primaryTargets?.let { targets ->
@@ -377,7 +394,9 @@ object BackupCodec {
         primaryTargets = decodeTargets(primaryTargets),
         secondaryTargets = decodeTargets(secondaryTargets),
         emphasis = emphasis,
-        instructions = ExerciseEntity.decodeInstructions(instructions)
+        instructions = ExerciseEntity.decodeInstructions(instructions),
+        parentExerciseId = parentExerciseId?.trim()?.ifEmpty { null },
+        variationLabel = variationLabel?.trim()?.ifEmpty { null }
     )
 
     fun BackupExercise.toEntity(): ExerciseEntity = ExerciseEntity(
@@ -390,7 +409,9 @@ object BackupCodec {
         primaryTargets = encodeTargets(primaryTargets),
         secondaryTargets = encodeTargets(secondaryTargets),
         emphasis = emphasis,
-        instructions = ExerciseEntity.encodeInstructions(instructions)
+        instructions = ExerciseEntity.encodeInstructions(instructions),
+        parentExerciseId = parentExerciseId?.trim()?.ifEmpty { null },
+        variationLabel = variationLabel?.trim()?.ifEmpty { null }
     )
 
     fun RoutineEntity.toBackup(): BackupRoutine = BackupRoutine(

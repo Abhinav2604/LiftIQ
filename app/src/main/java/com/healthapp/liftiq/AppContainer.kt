@@ -11,7 +11,11 @@ import com.healthapp.liftiq.data.health.HealthDataSource
 import com.healthapp.liftiq.data.health.RecoveryRepository
 import com.healthapp.liftiq.data.local.LiftIqDatabase
 import com.healthapp.liftiq.data.preferences.SharedPreferencesThemeStore
+import com.healthapp.liftiq.data.preferences.SharedPreferencesTrainingGoalStore
+import com.healthapp.liftiq.data.preferences.SharedPreferencesWeightUnitStore
 import com.healthapp.liftiq.data.preferences.ThemePreferenceStore
+import com.healthapp.liftiq.data.preferences.TrainingGoalPreferenceStore
+import com.healthapp.liftiq.data.preferences.WeightUnitPreferenceStore
 import com.healthapp.liftiq.data.repository.RoomWorkoutRepository
 import com.healthapp.liftiq.data.repository.WorkoutRepository
 import com.healthapp.liftiq.data.timer.LiveUpdateRestTimerNotifier
@@ -57,6 +61,14 @@ class AppContainer(context: Context) {
 
     val themePreferenceStore: ThemePreferenceStore by lazy {
         SharedPreferencesThemeStore(appContext)
+    }
+
+    val weightUnitPreferenceStore: WeightUnitPreferenceStore by lazy {
+        SharedPreferencesWeightUnitStore(appContext)
+    }
+
+    val trainingGoalPreferenceStore: TrainingGoalPreferenceStore by lazy {
+        SharedPreferencesTrainingGoalStore(appContext)
     }
 
     val recommendationEngine: WorkoutRecommendationEngine by lazy {

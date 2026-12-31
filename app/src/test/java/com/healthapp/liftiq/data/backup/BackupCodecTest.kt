@@ -359,8 +359,8 @@ class BackupCodecTest {
         val invalidDocs = listOf(
             // Weight negative
             """{"format":"liftiq-backup","schemaVersion":1,"sets":[{"id":"s1","sessionId":"sess1","exerciseId":"bench_press","weightKg":-1.0,"reps":5,"rpe":8.0,"performedAtEpochMs":10}]}""",
-            // Weight > 2000
-            """{"format":"liftiq-backup","schemaVersion":1,"sets":[{"id":"s1","sessionId":"sess1","exerciseId":"bench_press","weightKg":2000.5,"reps":5,"rpe":8.0,"performedAtEpochMs":10}]}""",
+            // Weight > 100,000
+            """{"format":"liftiq-backup","schemaVersion":1,"sets":[{"id":"s1","sessionId":"sess1","exerciseId":"bench_press","weightKg":100000.5,"reps":5,"rpe":8.0,"performedAtEpochMs":10}]}""",
             // Reps = 0
             """{"format":"liftiq-backup","schemaVersion":1,"sets":[{"id":"s1","sessionId":"sess1","exerciseId":"bench_press","weightKg":50.0,"reps":0,"rpe":8.0,"performedAtEpochMs":10}]}""",
             // Reps > 1000
@@ -573,6 +573,147 @@ class BackupCodecTest {
             ),
             RoutineExerciseEntity.decodeSetTemplates(withMalformed)
         )
+    }
+
+    @Test
+    fun roundTripPreservesParentExerciseIdAndVariationLabel() {
+        val snapshot = LocalDatabaseSnapshot(
+            exercises = listOf(
+                ExerciseEntity(
+                    id = "lat_pulldown",
+                    name = "Lat Pulldown",
+                    muscleGroup = "BACK",
+                    equipment = "Cable",
+                    isCustom = false,
+                    movementPattern = "VERTICAL_PULL",
+                    primaryTargets = "LATS",
+                    secondaryTargets = "BICEPS",
+                    emphasis = "Lat width",
+                    instructions = ExerciseEntity.encodeInstructions(listOf("Pull to upper chest")),
+                    parentExerciseId = null,
+                    variationLabel = null
+                ),
+                ExerciseEntity(
+                    id = "custom_pulldown_1",
+                    name = "Lat Pulldown (MAG Grip)",
+                    muscleGroup = "BACK",
+                    equipment = "Cable",
+                    isCustom = true,
+                    movementPattern = "VERTICAL_PULL",
+                    primaryTargets = "LATS",
+                    secondaryTargets = "UPPER_BACK",
+                    emphasis = "Mid-back and lats",
+                    instructions = ExerciseEntity.encodeInstructions(listOf("Use medium MAG attachment")),
+                    parentExerciseId = "lat_pulldown",
+                    variationLabel = "MAG Grip"
+                )
+            ),
+            routines = emptyList(),
+            routineExercises = emptyList(),
+            sessions = emptyList(),
+            sets = emptyList()
+        )
+
+        val doc = BackupCodec.buildDocument(
+            snapshot = snapshot,
+            recoveryOverride = null,
+            appVersionName = "1.0",
+            exportedAtEpochMs = 42_000L
+        )
+        val decoded = BackupCodec.decode(BackupCodec.encode(doc))
+
+        assertNull(decoded.exercises[0].parentExerciseId)
+        assertNull(decoded.exercises[0].variationLabel)
+        assertEquals("lat_pulldown", decoded.exercises[1].parentExerciseId)
+        assertEquals("MAG Grip", decoded.exercises[1].variationLabel)
+        assertEquals(snapshot.exercises, decoded.exercises.map { it.toEntity() })
+    }
+
+    @Test
+    fun decodeV1BackupOmittingParentExerciseIdAndVariationLabelDefaultsToNull() {
+        val v1Json = """
+            {
+              "format": "liftiq-backup",
+              "schemaVersion": 1,
+              "exercises": [
+                {
+                  "id": "custom_legacy",
+                  "name": "Legacy Curl",
+                  "muscleGroup": "ARMS",
+                  "equipment": "Dumbbell",
+                  "isCustom": true
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val decoded = BackupCodec.decode(v1Json)
+        val exercise = decoded.exercises.single()
+        assertNull(exercise.parentExerciseId)
+        assertNull(exercise.variationLabel)
+
+        val entity = exercise.toEntity()
+        assertNull(entity.parentExerciseId)
+        assertNull(entity.variationLabel)
+    }
+
+    @Test
+    fun decodeRejectsSelfParentingAndOversizedVariationFields() {
+        val selfParentDoc = BackupDocument(
+            format = BACKUP_FORMAT,
+            schemaVersion = SUPPORTED_BACKUP_SCHEMA_VERSION,
+            exercises = listOf(
+                BackupExercise(
+                    id = "custom_1",
+                    name = "Self Parent",
+                    muscleGroup = "CHEST",
+                    equipment = "Barbell",
+                    isCustom = true,
+                    parentExerciseId = "custom_1",
+                    variationLabel = "Loop"
+                )
+            )
+        )
+        assertThrowsBackupException("Exercise parent ID cannot reference itself.") {
+            BackupCodec.decode(BackupCodec.encode(selfParentDoc))
+        }
+
+        val longParentIdDoc = BackupDocument(
+            format = BACKUP_FORMAT,
+            schemaVersion = SUPPORTED_BACKUP_SCHEMA_VERSION,
+            exercises = listOf(
+                BackupExercise(
+                    id = "custom_2",
+                    name = "Long Parent",
+                    muscleGroup = "CHEST",
+                    equipment = "Barbell",
+                    isCustom = true,
+                    parentExerciseId = "p".repeat(BackupCodec.MAX_ID_LENGTH + 1)
+                )
+            )
+        )
+        assertThrowsBackupException("Exercise parent ID is too long (max 128 characters).") {
+            BackupCodec.decode(BackupCodec.encode(longParentIdDoc))
+        }
+
+        val longVariationLabelDoc = BackupDocument(
+            format = BACKUP_FORMAT,
+            schemaVersion = SUPPORTED_BACKUP_SCHEMA_VERSION,
+            exercises = listOf(
+                BackupExercise(
+                    id = "custom_3",
+                    name = "Long Label",
+                    muscleGroup = "CHEST",
+                    equipment = "Barbell",
+                    isCustom = true,
+                    parentExerciseId = "bench_press",
+                    variationLabel = "v".repeat(BackupCodec.MAX_NAME_LENGTH + 1)
+                )
+            )
+        )
+        assertThrowsBackupException("Exercise variation label is too long (max 120 characters).") {
+            BackupCodec.decode(BackupCodec.encode(longVariationLabelDoc))
+        }
     }
 
     private fun assertThrowsBackupException(expectedMessage: String, block: () -> Unit) {

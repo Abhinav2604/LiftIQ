@@ -39,7 +39,8 @@ import com.healthapp.liftiq.domain.model.MuscleGroup
  * theme-adaptive equipment/muscle vector badge.
  */
 @DrawableRes
-fun exerciseArtworkRes(exerciseId: String): Int? = when (exerciseId) {
+fun exerciseArtworkRes(exerciseId: String, parentExerciseId: String? = null): Int? {
+    val direct = when (exerciseId) {
     "ab_wheel_rollout" -> R.drawable.ex_ab_wheel_rollout
     "arnold_press" -> R.drawable.ex_arnold_press
     "back_extension" -> R.drawable.ex_back_extension
@@ -117,6 +118,8 @@ fun exerciseArtworkRes(exerciseId: String): Int? = when (exerciseId) {
     "walking_lunge" -> R.drawable.ex_walking_lunge
     "wrist_curl" -> R.drawable.ex_wrist_curl
     else -> null
+    }
+    return direct ?: parentExerciseId?.let { exerciseArtworkRes(it, null) }
 }
 
 private fun fallbackVectorFor(equipment: String, muscleGroup: MuscleGroup): ImageVector {
@@ -153,7 +156,8 @@ fun ExerciseIconThumb(
         muscleGroup = exercise.muscleGroup,
         modifier = modifier,
         size = size,
-        cornerRadius = cornerRadius
+        cornerRadius = cornerRadius,
+        parentExerciseId = exercise.parentExerciseId
     )
 }
 
@@ -165,10 +169,11 @@ fun ExerciseIconThumb(
     muscleGroup: MuscleGroup,
     modifier: Modifier = Modifier,
     size: Dp = 44.dp,
-    cornerRadius: Dp = 12.dp
+    cornerRadius: Dp = 12.dp,
+    parentExerciseId: String? = null
 ) {
     val shape = RoundedCornerShape(cornerRadius)
-    val resId = exerciseArtworkRes(exerciseId)
+    val resId = exerciseArtworkRes(exerciseId, parentExerciseId)
     Box(
         modifier = modifier
             .size(size)
@@ -210,7 +215,7 @@ fun ExerciseHeroArtwork(
     height: Dp = 196.dp
 ) {
     val shape = RoundedCornerShape(20.dp)
-    val resId = exerciseArtworkRes(exercise.id)
+    val resId = exerciseArtworkRes(exercise.id, exercise.parentExerciseId)
     val surfaceTop = MaterialTheme.colorScheme.surfaceContainerHigh
     val surfaceBottom = MaterialTheme.colorScheme.surfaceContainer
 

@@ -5,6 +5,8 @@ import com.healthapp.liftiq.domain.model.ExerciseRecommendation
 import com.healthapp.liftiq.domain.model.MuscleGroup
 import com.healthapp.liftiq.domain.model.ReadinessState
 import com.healthapp.liftiq.domain.model.RecoveryMetrics
+import com.healthapp.liftiq.domain.model.TrainingGoal
+import com.healthapp.liftiq.domain.model.WeightUnit
 import com.healthapp.liftiq.domain.model.WorkoutSet
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -117,5 +119,73 @@ class MlKitGeminiNanoCoachServiceTest {
         assertEquals("Bench 'Press' with very", sanitized)
         assertEquals("'", MlKitGeminiNanoCoachService.sanitizePromptField("\""))
         assertEquals("Unknown", MlKitGeminiNanoCoachService.sanitizePromptField("\n\t\u0000   "))
+    }
+
+    @Test
+    fun buildGroundedPrompt_andFallback_useLbsAndStrengthOrMaintainGoal() {
+        val service = MlKitGeminiNanoCoachService(
+            modelProvider = { throw IllegalStateException("Unused") }
+        )
+        val lbsRec = ExerciseRecommendation(
+            suggestedWeightKg = WeightUnit.LBS.toKg(140.0),
+            suggestedReps = 5,
+            isJunkVolumeWarning = false,
+            readinessState = ReadinessState.OPTIMAL,
+            rationale = "Progress +5 lbs to 140 lbs × 5 reps.",
+            goal = TrainingGoal.STRENGTH,
+            weightUnit = WeightUnit.LBS
+        )
+        val lbsSets = listOf(
+            WorkoutSet(
+                id = "set-lbs-1",
+                sessionId = "session-1",
+                exerciseId = "bench",
+                weightKg = WeightUnit.LBS.toKg(135.0),
+                reps = 6,
+                rpe = 8.0,
+                performedAtEpochMs = 2_000L
+            )
+        )
+
+        val prompt = service.buildGroundedPrompt(
+            exercise = sampleExercise,
+            recommendation = lbsRec,
+            recentSets = lbsSets,
+            recovery = RecoveryMetrics(sleepHours = 8.0)
+        )
+        assertTrue(prompt.contains("Training goal: Strength"))
+        assertTrue(prompt.contains("Computed target: 140 lbs for 5 reps"))
+        assertTrue(prompt.contains("135 lbs x 6 reps @ RPE 8"))
+
+        val fallback = service.buildFallbackNote(
+            exercise = sampleExercise,
+            recommendation = lbsRec,
+            recentSets = lbsSets,
+            recovery = RecoveryMetrics(sleepHours = 8.0)
+        )
+        assertTrue(fallback.contains("140 lbs x 5 reps"))
+        assertTrue(fallback.contains("strength"))
+
+        val maintainRec = lbsRec.copy(
+            suggestedReps = 8,
+            goal = TrainingGoal.MAINTAIN,
+            rationale = "Maintain goal: hold 140 lbs × 8 reps."
+        )
+        val maintainPrompt = service.buildGroundedPrompt(
+            exercise = sampleExercise,
+            recommendation = maintainRec,
+            recentSets = lbsSets,
+            recovery = RecoveryMetrics(sleepHours = 7.5)
+        )
+        assertTrue(maintainPrompt.contains("Training goal: Maintain"))
+
+        val maintainFallback = service.buildFallbackNote(
+            exercise = sampleExercise,
+            recommendation = maintainRec,
+            recentSets = lbsSets,
+            recovery = RecoveryMetrics(sleepHours = 7.5)
+        )
+        assertTrue(maintainFallback.contains("140 lbs x 8 reps"))
+        assertTrue(maintainFallback.contains("maintain"))
     }
 }

@@ -18,14 +18,13 @@ class MovementVarietyAnalyzer {
     fun findOverlaps(plan: List<Exercise>, library: List<Exercise>): List<MovementOverlap> {
         val uniquePlan = plan.distinctBy { it.id }
         val planIds = uniquePlan.map { it.id }.toSet()
+        val planBaseIds = uniquePlan.map { it.baseExerciseId }.toSet()
         val coveredPatterns = uniquePlan
             .map { it.movementPattern }
             .filter { it != MovementPattern.OTHER }
             .toSet()
 
-        val grouped = uniquePlan
-            .filter { it.movementPattern != MovementPattern.OTHER }
-            .groupBy { it.movementPattern }
+        val grouped = uniquePlan.groupBy { it.movementPattern }
 
         return grouped.entries
             .mapNotNull { (pattern, groupExercises) ->
@@ -60,14 +59,18 @@ class MovementVarietyAnalyzer {
 
                 val patternOrder = suggestedPatterns.withIndex().associate { it.value to it.index }
                 val candidates = library.filter {
-                    it.id !in planIds && it.movementPattern in patternOrder
+                    it.id !in planIds &&
+                        it.baseExerciseId !in planBaseIds &&
+                        it.movementPattern in patternOrder
                 }
                 val sameGroupCandidates = candidates.filter { it.muscleGroup == anchorGroup }
                 val suggestedExercises = sameGroupCandidates.ifEmpty { candidates }
                     .sortedWith(
-                        compareBy<Exercise> { patternOrder[it.movementPattern] ?: Int.MAX_VALUE }
+                        compareBy<Exercise> { it.isVariation }
+                            .thenBy { patternOrder[it.movementPattern] ?: Int.MAX_VALUE }
                             .thenBy { it.name.lowercase() }
                     )
+                    .distinctBy { it.baseExerciseId }
                     .take(3)
 
                 MovementOverlap(
@@ -91,13 +94,15 @@ class MovementVarietyAnalyzer {
         plan: List<Exercise>,
         library: List<Exercise>
     ): MovementOverlap? {
-        if (candidate.movementPattern == MovementPattern.OTHER) return null
         val planWithoutCandidate = plan.distinctBy { it.id }.filter { it.id != candidate.id }
         if (planWithoutCandidate.none { conflicts(candidate, it) }) {
             return null
         }
         return findOverlaps(planWithoutCandidate + candidate, library)
-            .firstOrNull { it.pattern == candidate.movementPattern }
+            .firstOrNull { overlap ->
+                overlap.pattern == candidate.movementPattern &&
+                    overlap.exercises.any { it.id == candidate.id }
+            }
     }
 
     fun overlapWarningsFor(
@@ -120,6 +125,7 @@ class MovementVarietyAnalyzer {
 
     private fun conflicts(a: Exercise, b: Exercise): Boolean {
         if (a.id == b.id) return false
+        if (a.baseExerciseId == b.baseExerciseId) return true
         if (a.movementPattern == MovementPattern.OTHER || a.movementPattern != b.movementPattern) {
             return false
         }
@@ -131,8 +137,8 @@ class MovementVarietyAnalyzer {
     }
 
     private fun areComplementaryPair(a: Exercise, b: Exercise): Boolean {
-        val idA = a.id
-        val idB = b.id
+        val idA = a.baseExerciseId
+        val idB = b.baseExerciseId
         if ((idA in FREE_WEIGHT_SQUATS && idB in MACHINE_SQUATS) ||
             (idB in FREE_WEIGHT_SQUATS && idA in MACHINE_SQUATS)
         ) {

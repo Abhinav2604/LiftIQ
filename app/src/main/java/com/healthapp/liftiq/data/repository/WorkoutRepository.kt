@@ -58,7 +58,10 @@ interface WorkoutRepository {
         equipment: String,
         movementPattern: MovementPattern = MovementPattern.OTHER,
         primaryTargets: List<TargetMuscle> = emptyList(),
-        instructions: List<String> = emptyList()
+        emphasis: String = "",
+        instructions: List<String> = emptyList(),
+        parentExerciseId: String? = null,
+        variationLabel: String? = null
     ): Exercise
 
     suspend fun startSession(
@@ -211,7 +214,10 @@ class RoomWorkoutRepository(
         equipment: String,
         movementPattern: MovementPattern,
         primaryTargets: List<TargetMuscle>,
-        instructions: List<String>
+        emphasis: String,
+        instructions: List<String>,
+        parentExerciseId: String?,
+        variationLabel: String?
     ): Exercise = withContext(ioDispatcher) {
         val cleanedInstructions = instructions
             .map { it.trim() }
@@ -224,7 +230,10 @@ class RoomWorkoutRepository(
             isCustom = true,
             movementPattern = movementPattern,
             primaryTargets = primaryTargets,
-            instructions = cleanedInstructions
+            emphasis = emphasis.trim(),
+            instructions = cleanedInstructions,
+            parentExerciseId = parentExerciseId?.trim()?.ifEmpty { null },
+            variationLabel = variationLabel?.trim()?.ifEmpty { null }
         )
         exerciseDao.insert(ExerciseEntity.fromDomain(exercise))
         exercise

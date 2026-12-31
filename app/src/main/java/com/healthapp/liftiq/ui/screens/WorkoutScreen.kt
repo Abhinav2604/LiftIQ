@@ -111,14 +111,19 @@ import com.healthapp.liftiq.domain.model.ReadinessState
 import com.healthapp.liftiq.domain.model.Routine
 import com.healthapp.liftiq.domain.model.RoutineExercise
 import com.healthapp.liftiq.domain.model.RoutineSetTemplate
+import com.healthapp.liftiq.domain.model.TrainingGoal
+import com.healthapp.liftiq.domain.model.WeightUnit
 import com.healthapp.liftiq.domain.model.WorkoutSession
 import com.healthapp.liftiq.domain.model.WorkoutSet
 import com.healthapp.liftiq.domain.usecase.MovementVarietyAnalyzer
+import com.healthapp.liftiq.domain.usecase.SetAnomalyDetector
+import com.healthapp.liftiq.domain.usecase.SetTypoNudge
 import com.healthapp.liftiq.ui.components.CustomExerciseDraft
 import com.healthapp.liftiq.ui.components.ExerciseCarouselSheet
 import com.healthapp.liftiq.ui.components.ExerciseDetailSheet
 import com.healthapp.liftiq.ui.components.ExerciseDetailTab
 import com.healthapp.liftiq.ui.components.ExerciseIconThumb
+import com.healthapp.liftiq.ui.components.siblingVariationsFor
 import com.healthapp.liftiq.ui.components.ExercisePickerMode
 import com.healthapp.liftiq.ui.components.LiftCard
 import com.healthapp.liftiq.ui.components.ReadinessBadge
@@ -126,14 +131,17 @@ import com.healthapp.liftiq.ui.components.RestTimerStrip
 import com.healthapp.liftiq.ui.components.StatusPill
 import com.healthapp.liftiq.ui.components.formatDurationMmSs
 import com.healthapp.liftiq.ui.components.formatElapsedTime
+import com.healthapp.liftiq.ui.components.formatFullVolume
 import com.healthapp.liftiq.ui.components.formatOneDecimal
-import com.healthapp.liftiq.ui.components.formatWeightKg
+import com.healthapp.liftiq.ui.components.formatWeightValue
+import com.healthapp.liftiq.ui.components.formatWeightWithUnit
 import com.healthapp.liftiq.ui.theme.LiftIqTheme
 import com.healthapp.liftiq.ui.theme.readinessColors
 import com.healthapp.liftiq.ui.viewmodel.LiftIqUiState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.roundToLong
 import kotlin.math.abs
 
 private const val MAX_INITIAL_PLANNED_SETS = 15
@@ -143,12 +151,33 @@ private val ActiveRpeCycle = listOf(7.0, 7.5, 8.0, 8.5, 9.0, 9.5)
 private data class DraftSetInput(
     val weightText: String,
     val repsText: String,
-    val rpe: Double
+    val rpe: Double,
+    val unit: WeightUnit = WeightUnit.KG
 )
+
+private fun DraftSetInput.convertedTo(targetUnit: WeightUnit): DraftSetInput {
+    if (unit == targetUnit) return this
+    val parsed = weightText.toDoubleOrNull()
+    val convertedText = if (parsed != null && parsed.isFinite() && parsed >= 0.0) {
+        formatWeightValue(unit.toKg(parsed), targetUnit)
+    } else {
+        weightText
+    }
+    return copy(weightText = convertedText, unit = targetUnit)
+}
 
 private class ActiveExerciseDraftHolder(initialPlannedCount: Int) {
     var plannedCount by mutableIntStateOf(initialPlannedCount)
     val unloggedDrafts = mutableStateMapOf<Int, DraftSetInput>()
+
+    fun convertDraftsTo(targetUnit: WeightUnit) {
+        val entries = unloggedDrafts.entries.toList()
+        for ((index, draft) in entries) {
+            if (draft.unit != targetUnit) {
+                unloggedDrafts[index] = draft.convertedTo(targetUnit)
+            }
+        }
+    }
 }
 
 @Composable
@@ -176,8 +205,10 @@ fun WorkoutScreen(
     onStartRestTimer: (Int) -> Unit,
     onCreateCustomExercise: (CustomExerciseDraft, onCreated: (Exercise) -> Unit) -> Unit,
     onOpenHealthTab: () -> Unit,
+    onSelectTrainingGoal: (TrainingGoal) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val weightUnit = uiState.weightUnit
     val exerciseLookup = remember(uiState.exercises) {
         uiState.exercises.associateBy { it.id }
     }
@@ -221,6 +252,9 @@ fun WorkoutScreen(
                 .sortedBy { it.performedAtEpochMs }
                 .groupBy { it.exerciseId }
         }
+        val allSetsByExercise = remember(uiState.allSets) {
+            uiState.allSets.groupBy { it.exerciseId }
+        }
         val totalVolumeKg = remember(uiState.sessionSets) {
             uiState.sessionSets.sumOf { it.weightKg * it.reps }
         }
@@ -230,6 +264,7 @@ fun WorkoutScreen(
                 activeSession = activeSession,
                 totalVolumeKg = totalVolumeKg,
                 totalSets = uiState.sessionSets.size,
+                weightUnit = weightUnit,
                 restTimerState = restTimerState,
                 defaultRestSeconds = uiState.defaultRestSeconds,
                 canPostPromotedNotifications = uiState.canPostPromotedNotifications,
@@ -314,12 +349,16 @@ fun WorkoutScreen(
                             routineTemplates = routineTemplates,
                             lastSessionSets = lastSessionSets,
                             loggedSets = loggedSetsForEx,
+                            exerciseHistory = allSetsByExercise[exerciseId].orEmpty(),
                             draftHolder = draftHolder,
                             restSeconds = restSeconds,
+                            weightUnit = weightUnit,
+                            trainingGoal = uiState.trainingGoal,
                             recommendation = uiState.recommendationsByExercise[exerciseId],
                             coachResult = uiState.coachResultsByExercise[exerciseId],
                             isCoachGenerating = uiState.coachGeneratingExerciseId == exerciseId,
                             isAnyCoachGenerating = uiState.coachGeneratingExerciseId != null,
+                            onSelectTrainingGoal = onSelectTrainingGoal,
                             onOpenHistory = { detailExercise = exercise },
                             onCycleRestSeconds = {
                                 onSetExerciseRestSeconds(exerciseId, nextWorkoutRestSeconds(restSeconds))
@@ -407,6 +446,7 @@ fun WorkoutScreen(
             lastSessionSetsByExercise = uiState.lastSessionSetsByExercise,
             allSets = uiState.allSets,
             completedWorkouts = uiState.completedWorkouts,
+            weightUnit = weightUnit,
             onDismiss = { editorTarget = null },
             onSave = { name, items ->
                 onSaveRoutine(editingRoutine?.id, name, items)
@@ -430,6 +470,7 @@ fun WorkoutScreen(
             lastSessionSetsByExercise = uiState.lastSessionSetsByExercise,
             allSets = uiState.allSets,
             completedWorkouts = uiState.completedWorkouts,
+            weightUnit = weightUnit,
             onPickExercise = { showExploreSheet = false },
             onStartQuickWorkoutWithExercise = { exercise ->
                 showExploreSheet = false
@@ -459,6 +500,7 @@ fun WorkoutScreen(
             lastSessionSetsByExercise = uiState.lastSessionSetsByExercise,
             allSets = uiState.allSets,
             completedWorkouts = uiState.completedWorkouts,
+            weightUnit = weightUnit,
             alreadyAddedIds = activeIds,
             overlapWarnings = overlapWarnings,
             onPickExercise = { exercise ->
@@ -477,11 +519,17 @@ fun WorkoutScreen(
 
     // Exercise Detail Sheet (History tab)
     detailExercise?.let { exercise ->
+        val siblings = remember(exercise, uiState.exercises) {
+            siblingVariationsFor(exercise, uiState.exercises)
+        }
         ExerciseDetailSheet(
             exercise = exercise,
             allSets = uiState.allSets,
             completedWorkouts = uiState.completedWorkouts,
+            weightUnit = weightUnit,
             initialTab = ExerciseDetailTab.HISTORY,
+            siblingVariations = siblings,
+            onSelectVariation = { detailExercise = it },
             onDismiss = { detailExercise = null }
         )
     }
@@ -836,6 +884,7 @@ private fun WorkoutHubView(
                     HubRoutineCard(
                         routine = routine,
                         exerciseLookup = exerciseLookup,
+                        weightUnit = uiState.weightUnit,
                         onStart = { onStartRoutine(routine.id) },
                         onEdit = { onEditRoutine(routine.id) },
                         onDelete = { onDeleteRoutine(routine.id) }
@@ -896,6 +945,7 @@ private fun HubActionTile(
 private fun HubRoutineCard(
     routine: Routine,
     exerciseLookup: Map<String, Exercise>,
+    weightUnit: WeightUnit,
     onStart: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
@@ -999,7 +1049,7 @@ private fun HubRoutineCard(
                 )
                 if (firstSavedWeight != null) {
                     StatusPill(
-                        label = "${formatWeightKg(firstSavedWeight)} kg",
+                        label = formatWeightWithUnit(firstSavedWeight, weightUnit),
                         containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
                         contentColor = MaterialTheme.colorScheme.primary,
                         icon = Icons.Rounded.FitnessCenter
@@ -1038,6 +1088,7 @@ private fun ActiveWorkoutHeaderAndRestStrip(
     activeSession: WorkoutSession,
     totalVolumeKg: Double,
     totalSets: Int,
+    weightUnit: WeightUnit,
     restTimerState: StateFlow<RestTimerState>,
     defaultRestSeconds: Int,
     canPostPromotedNotifications: Boolean,
@@ -1236,7 +1287,7 @@ private fun ActiveWorkoutHeaderAndRestStrip(
                             label = "WorkoutVolumeCounter"
                         ) { volume ->
                             Text(
-                                text = "${formatWeightKg(volume)} kg",
+                                text = formatFullVolume(volume, weightUnit),
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     fontFeatureSettings = "tnum"
                                 ),
@@ -1346,18 +1397,30 @@ private fun LiveDurationText(
 // ACTIVE: Inline Exercise Card + Set Table
 // ─────────────────────────────────────────────────────────────────────────────
 
+private data class PendingTypoSet(
+    val rowIndex: Int,
+    val weightKg: Double,
+    val reps: Int,
+    val rpe: Double,
+    val nudge: SetTypoNudge
+)
+
 @Composable
 private fun ActiveExerciseCard(
     exercise: Exercise,
     routineTemplates: List<RoutineSetTemplate>,
     lastSessionSets: List<WorkoutSet>,
     loggedSets: List<WorkoutSet>,
+    exerciseHistory: List<WorkoutSet> = emptyList(),
     draftHolder: ActiveExerciseDraftHolder,
     restSeconds: Int,
+    weightUnit: WeightUnit,
+    trainingGoal: TrainingGoal,
     recommendation: ExerciseRecommendation?,
     coachResult: CoachResult?,
     isCoachGenerating: Boolean,
     isAnyCoachGenerating: Boolean,
+    onSelectTrainingGoal: (TrainingGoal) -> Unit,
     onOpenHistory: () -> Unit,
     onCycleRestSeconds: () -> Unit,
     onRemoveExercise: () -> Unit,
@@ -1369,6 +1432,11 @@ private fun ActiveExerciseCard(
     var showFormCues by rememberSaveable(exercise.id) { mutableStateOf(false) }
     var showTargetCard by rememberSaveable(exercise.id) { mutableStateOf(false) }
     var validationError by remember(exercise.id) { mutableStateOf<String?>(null) }
+    var pendingTypoConfirm by remember(exercise.id) { mutableStateOf<PendingTypoSet?>(null) }
+
+    LaunchedEffect(weightUnit) {
+        draftHolder.convertDraftsTo(weightUnit)
+    }
 
     val isBodyweight = exercise.equipment.equals("Bodyweight", ignoreCase = true)
     val totalRowCount = maxOf(draftHolder.plannedCount, loggedSets.size)
@@ -1378,21 +1446,24 @@ private fun ActiveExerciseCard(
         val template = routineTemplates.getOrNull(rowIndex) ?: routineTemplates.lastOrNull()
         return when {
             lastSet != null -> DraftSetInput(
-                weightText = formatWeightKg(lastSet.weightKg),
+                weightText = formatWeightValue(lastSet.weightKg, weightUnit),
                 repsText = lastSet.reps.coerceIn(1, 1000).toString(),
-                rpe = lastSet.rpe.takeIf { it.isFinite() && it in 1.0..10.0 } ?: 8.0
+                rpe = lastSet.rpe.takeIf { it.isFinite() && it in 1.0..10.0 } ?: 8.0,
+                unit = weightUnit
             )
             template != null -> DraftSetInput(
                 weightText = template.weightKg?.takeIf { it.isFinite() && it >= 0.0 }
-                    ?.let { formatWeightKg(it) }
+                    ?.let { formatWeightValue(it, weightUnit) }
                     .orEmpty(),
                 repsText = template.reps.coerceIn(1, 1000).toString(),
-                rpe = 8.0
+                rpe = 8.0,
+                unit = weightUnit
             )
             else -> DraftSetInput(
                 weightText = "",
                 repsText = "8",
-                rpe = 8.0
+                rpe = 8.0,
+                unit = weightUnit
             )
         }
     }
@@ -1565,7 +1636,7 @@ private fun ActiveExerciseCard(
                     val targetChipLabel = if (recommendation.suggestedWeightKg > 0.0 &&
                         recommendation.suggestedWeightKg.isFinite()
                     ) {
-                        "Target: ${formatWeightKg(recommendation.suggestedWeightKg)} × ${recommendation.suggestedReps}"
+                        "Target: ${formatWeightValue(recommendation.suggestedWeightKg, weightUnit)} ${weightUnit.symbol} × ${recommendation.suggestedReps}"
                     } else {
                         "Target: Baseline"
                     }
@@ -1623,16 +1694,19 @@ private fun ActiveExerciseCard(
                 ) {
                     AdaptiveTargetCompactCard(
                         recommendation = recommendation,
+                        trainingGoal = trainingGoal,
                         coachResult = coachResult,
                         isCoachGenerating = isCoachGenerating,
                         isAnyCoachGenerating = isAnyCoachGenerating,
+                        onSelectTrainingGoal = onSelectTrainingGoal,
                         onApplyToNextSet = {
                             val targetIdx = loggedSets.size
-                            val current = draftHolder.unloggedDrafts[targetIdx] ?: defaultInputForRow(targetIdx)
+                            val current = draftHolder.unloggedDrafts[targetIdx]?.convertedTo(weightUnit)
+                                ?: defaultInputForRow(targetIdx)
                             val updatedWeight = if (recommendation.suggestedWeightKg > 0.0 &&
                                 recommendation.suggestedWeightKg.isFinite()
                             ) {
-                                formatWeightKg(recommendation.suggestedWeightKg)
+                                formatWeightValue(recommendation.suggestedWeightKg, weightUnit)
                             } else {
                                 current.weightText
                             }
@@ -1641,7 +1715,8 @@ private fun ActiveExerciseCard(
                             }
                             draftHolder.unloggedDrafts[targetIdx] = current.copy(
                                 weightText = updatedWeight,
-                                repsText = recommendation.suggestedReps.coerceIn(1, 1000).toString()
+                                repsText = recommendation.suggestedReps.coerceIn(1, 1000).toString(),
+                                unit = weightUnit
                             )
                             validationError = null
                         },
@@ -1650,7 +1725,7 @@ private fun ActiveExerciseCard(
                 }
             }
 
-            // Inline Set Table: SET | PREVIOUS | KG | REPS | RPE | ✓
+            // Inline Set Table: SET | PREVIOUS | <UNIT> | REPS | RPE | ✓
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(
                     modifier = Modifier
@@ -1661,7 +1736,7 @@ private fun ActiveExerciseCard(
                 ) {
                     TableHeaderCell("SET", Modifier.width(24.dp))
                     TableHeaderCell("PREV", Modifier.width(54.dp))
-                    TableHeaderCell("KG", Modifier.weight(1f))
+                    TableHeaderCell(weightUnit.shortLabel, Modifier.weight(1f))
                     TableHeaderCell("REPS", Modifier.weight(0.8f))
                     TableHeaderCell("RPE", Modifier.width(40.dp))
                     Box(
@@ -1680,13 +1755,14 @@ private fun ActiveExerciseCard(
                 for (rowIndex in 0 until totalRowCount) {
                     val prevSet = lastSessionSets.getOrNull(rowIndex)
                     val prevLabel = if (prevSet != null) {
-                        "${formatWeightKg(prevSet.weightKg)}×${prevSet.reps}"
+                        "${formatWeightValue(prevSet.weightKg, weightUnit)}×${prevSet.reps}"
                     } else {
                         "—"
                     }
 
                     val loggedSet = loggedSets.getOrNull(rowIndex)
-                    val rowInput = draftHolder.unloggedDrafts[rowIndex] ?: defaultInputForRow(rowIndex)
+                    val rowInput = draftHolder.unloggedDrafts[rowIndex]?.convertedTo(weightUnit)
+                        ?: defaultInputForRow(rowIndex)
 
                     key(rowIndex) {
                         ActiveSetTableRow(
@@ -1694,9 +1770,10 @@ private fun ActiveExerciseCard(
                             previousLabel = prevLabel,
                             loggedSet = loggedSet,
                             draftInput = rowInput,
+                            weightUnit = weightUnit,
                             exerciseName = exercise.name,
                             onDraftChange = { updated ->
-                                draftHolder.unloggedDrafts[rowIndex] = updated
+                                draftHolder.unloggedDrafts[rowIndex] = updated.copy(unit = weightUnit)
                                 validationError = null
                             },
                             onUpdateLogged = onUpdateLoggedSet,
@@ -1709,8 +1786,8 @@ private fun ActiveExerciseCard(
                                 val parsedReps = rowInput.repsText.toIntOrNull()
                                 when {
                                     parsedWeight == null || !parsedWeight.isFinite() ||
-                                        parsedWeight !in 0.0..2000.0 -> {
-                                        validationError = "Enter a valid weight (0–2000 kg) for set ${rowIndex + 1}."
+                                        parsedWeight !in 0.0..weightUnit.maxSetWeightDisplay -> {
+                                        validationError = "Enter a valid weight (0–${weightUnit.maxSetWeightDisplay.roundToLong()} ${weightUnit.symbol}) for set ${rowIndex + 1}."
                                         false
                                     }
                                     parsedReps == null || parsedReps !in 1..1000 -> {
@@ -1719,18 +1796,38 @@ private fun ActiveExerciseCard(
                                     }
                                     else -> {
                                         validationError = null
-                                        draftHolder.unloggedDrafts.remove(rowIndex)
-                                        onLogSet(parsedWeight, parsedReps, rowInput.rpe)
-                                        true
+                                        val weightKg = weightUnit.toKg(parsedWeight)
+                                        val nudge = SetAnomalyDetector.detect(
+                                            exerciseName = exercise.name,
+                                            weightKg = weightKg,
+                                            reps = parsedReps,
+                                            history = exerciseHistory + loggedSets,
+                                            weightUnit = weightUnit
+                                        )
+                                        if (nudge != null) {
+                                            pendingTypoConfirm = PendingTypoSet(
+                                                rowIndex = rowIndex,
+                                                weightKg = weightKg,
+                                                reps = parsedReps,
+                                                rpe = rowInput.rpe,
+                                                nudge = nudge
+                                            )
+                                            false
+                                        } else {
+                                            draftHolder.unloggedDrafts.remove(rowIndex)
+                                            onLogSet(weightKg, parsedReps, rowInput.rpe)
+                                            true
+                                        }
                                     }
                                 }
                             },
                             onUncheckLogged = { set ->
                                 if (rowIndex == loggedSets.lastIndex) {
                                     draftHolder.unloggedDrafts[rowIndex] = DraftSetInput(
-                                        weightText = formatWeightKg(set.weightKg),
+                                        weightText = formatWeightValue(set.weightKg, weightUnit),
                                         repsText = set.reps.coerceIn(1, 1000).toString(),
-                                        rpe = set.rpe
+                                        rpe = set.rpe,
+                                        unit = weightUnit
                                     )
                                 }
                                 onDeleteSet(set.id)
@@ -1754,16 +1851,18 @@ private fun ActiveExerciseCard(
                 onClick = {
                     val lastIdx = totalRowCount - 1
                     val copyFrom = when {
-                        lastIdx < 0 -> DraftSetInput("", "8", 8.0)
+                        lastIdx < 0 -> DraftSetInput("", "8", 8.0, weightUnit)
                         lastIdx < loggedSets.size -> {
                             val s = loggedSets[lastIdx]
                             DraftSetInput(
-                                weightText = formatWeightKg(s.weightKg),
+                                weightText = formatWeightValue(s.weightKg, weightUnit),
                                 repsText = s.reps.coerceIn(1, 1000).toString(),
-                                rpe = s.rpe.takeIf { it.isFinite() && it in 1.0..10.0 } ?: 8.0
+                                rpe = s.rpe.takeIf { it.isFinite() && it in 1.0..10.0 } ?: 8.0,
+                                unit = weightUnit
                             )
                         }
-                        else -> draftHolder.unloggedDrafts[lastIdx] ?: defaultInputForRow(lastIdx)
+                        else -> draftHolder.unloggedDrafts[lastIdx]?.convertedTo(weightUnit)
+                            ?: defaultInputForRow(lastIdx)
                     }
                     draftHolder.unloggedDrafts[totalRowCount] = copyFrom
                     draftHolder.plannedCount = totalRowCount + 1
@@ -1788,14 +1887,58 @@ private fun ActiveExerciseCard(
             }
         }
     }
+
+    pendingTypoConfirm?.let { pending ->
+        AlertDialog(
+            onDismissRequest = { pendingTypoConfirm = null },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            title = { Text(pending.nudge.title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "${formatWeightWithUnit(pending.weightKg, weightUnit)} × ${pending.reps} reps",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = pending.nudge.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        draftHolder.unloggedDrafts.remove(pending.rowIndex)
+                        onLogSet(pending.weightKg, pending.reps, pending.rpe)
+                        pendingTypoConfirm = null
+                    }
+                ) {
+                    Text(
+                        text = "Log anyway",
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingTypoConfirm = null }) {
+                    Text("Edit set")
+                }
+            }
+        )
+    }
 }
 
 @Composable
 private fun AdaptiveTargetCompactCard(
     recommendation: ExerciseRecommendation,
+    trainingGoal: TrainingGoal,
     coachResult: CoachResult?,
     isCoachGenerating: Boolean,
     isAnyCoachGenerating: Boolean,
+    onSelectTrainingGoal: (TrainingGoal) -> Unit,
     onApplyToNextSet: () -> Unit,
     onAskCoach: () -> Unit
 ) {
@@ -1822,6 +1965,55 @@ private fun AdaptiveTargetCompactCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 ReadinessBadge(state = recommendation.readinessState)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                TrainingGoal.entries.forEach { goal ->
+                    val selected = goal == trainingGoal
+                    Surface(
+                        shape = CircleShape,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            }
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(CircleShape)
+                            .clickable(role = Role.RadioButton) { onSelectTrainingGoal(goal) }
+                            .semantics {
+                                contentDescription = "Training goal ${goal.displayName}${if (selected) ", selected" else ""}"
+                            }
+                    ) {
+                        Text(
+                            text = goal.shortLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        )
+                    }
+                }
             }
 
             Text(
@@ -1987,6 +2179,7 @@ private fun ActiveSetTableRow(
     previousLabel: String,
     loggedSet: WorkoutSet?,
     draftInput: DraftSetInput,
+    weightUnit: WeightUnit,
     exerciseName: String,
     onDraftChange: (DraftSetInput) -> Unit,
     onUpdateLogged: (setId: String, weightKg: Double, reps: Int, rpe: Double) -> Unit,
@@ -1997,26 +2190,42 @@ private fun ActiveSetTableRow(
     val completed = loggedSet != null
 
     if (loggedSet != null) {
-        var weightText by remember(loggedSet.id) {
-            mutableStateOf(formatWeightKg(loggedSet.weightKg))
+        val canonicalFormattedWeight = formatWeightValue(loggedSet.weightKg, weightUnit)
+        var weightText by remember(loggedSet.id, weightUnit) {
+            mutableStateOf(canonicalFormattedWeight)
         }
         var repsText by remember(loggedSet.id) {
             mutableStateOf(loggedSet.reps.toString())
         }
-        var rpe by remember(loggedSet.id) {
+        var rpe by remember(loggedSet.id, loggedSet.rpe) {
             mutableDoubleStateOf(loggedSet.rpe)
         }
+        var editedByUser by remember(
+            loggedSet.id,
+            loggedSet.weightKg,
+            loggedSet.reps,
+            loggedSet.rpe,
+            weightUnit
+        ) {
+            mutableStateOf(false)
+        }
 
-        LaunchedEffect(loggedSet.id, weightText, repsText) {
+        LaunchedEffect(loggedSet.id, weightText, repsText, editedByUser, weightUnit) {
+            if (!editedByUser) return@LaunchedEffect
             val parsedW = weightText.toDoubleOrNull()
             val parsedR = repsText.toIntOrNull()
-            if (parsedW != null && parsedW.isFinite() && parsedW in 0.0..2000.0 &&
+            if (parsedW != null && parsedW.isFinite() && parsedW in 0.0..weightUnit.maxSetWeightDisplay &&
                 parsedR != null && parsedR in 1..1000 &&
                 rpe.isFinite() && rpe in 1.0..10.0
             ) {
-                if (abs(parsedW - loggedSet.weightKg) > 0.0001 || parsedR != loggedSet.reps) {
+                val targetWeightKg = if (weightText == canonicalFormattedWeight) {
+                    loggedSet.weightKg
+                } else {
+                    weightUnit.toKg(parsedW)
+                }
+                if (abs(targetWeightKg - loggedSet.weightKg) > 0.0001 || parsedR != loggedSet.reps) {
                     delay(450L)
-                    onUpdateLogged(loggedSet.id, parsedW, parsedR, rpe)
+                    onUpdateLogged(loggedSet.id, targetWeightKg, parsedR, rpe)
                 }
             }
         }
@@ -2028,17 +2237,33 @@ private fun ActiveSetTableRow(
             repsText = repsText,
             rpe = rpe,
             completed = completed,
+            weightUnit = weightUnit,
             exerciseName = exerciseName,
-            onWeightChange = { weightText = filterWorkoutDecimalInput(it) },
-            onRepsChange = { repsText = it.filter { ch -> ch.isDigit() }.take(4) },
+            onWeightChange = {
+                weightText = filterWorkoutDecimalInput(it)
+                editedByUser = true
+            },
+            onRepsChange = {
+                repsText = it.filter { ch -> ch.isDigit() }.take(4)
+                editedByUser = true
+            },
             onCycleRpe = {
                 val next = nextActiveRpe(rpe)
                 rpe = next
-                val parsedW = weightText.toDoubleOrNull() ?: loggedSet.weightKg
-                val parsedR = repsText.toIntOrNull() ?: loggedSet.reps
-                if (parsedW.isFinite() && parsedW in 0.0..2000.0 && parsedR in 1..1000) {
-                    onUpdateLogged(loggedSet.id, parsedW, parsedR, next)
+                val targetWeightKg = if (editedByUser && weightText != canonicalFormattedWeight) {
+                    weightText.toDoubleOrNull()
+                        ?.takeIf { it.isFinite() && it in 0.0..weightUnit.maxSetWeightDisplay }
+                        ?.let { weightUnit.toKg(it) }
+                        ?: loggedSet.weightKg
+                } else {
+                    loggedSet.weightKg
                 }
+                val targetReps = if (editedByUser) {
+                    repsText.toIntOrNull()?.takeIf { it in 1..1000 } ?: loggedSet.reps
+                } else {
+                    loggedSet.reps
+                }
+                onUpdateLogged(loggedSet.id, targetWeightKg, targetReps, next)
             },
             onToggleComplete = { onUncheckLogged(loggedSet) }
         )
@@ -2050,10 +2275,32 @@ private fun ActiveSetTableRow(
             repsText = draftInput.repsText,
             rpe = draftInput.rpe,
             completed = completed,
+            weightUnit = weightUnit,
             exerciseName = exerciseName,
-            onWeightChange = { onDraftChange(draftInput.copy(weightText = filterWorkoutDecimalInput(it))) },
-            onRepsChange = { onDraftChange(draftInput.copy(repsText = it.filter { ch -> ch.isDigit() }.take(4))) },
-            onCycleRpe = { onDraftChange(draftInput.copy(rpe = nextActiveRpe(draftInput.rpe))) },
+            onWeightChange = {
+                onDraftChange(
+                    draftInput.copy(
+                        weightText = filterWorkoutDecimalInput(it),
+                        unit = weightUnit
+                    )
+                )
+            },
+            onRepsChange = {
+                onDraftChange(
+                    draftInput.copy(
+                        repsText = it.filter { ch -> ch.isDigit() }.take(4),
+                        unit = weightUnit
+                    )
+                )
+            },
+            onCycleRpe = {
+                onDraftChange(
+                    draftInput.copy(
+                        rpe = nextActiveRpe(draftInput.rpe),
+                        unit = weightUnit
+                    )
+                )
+            },
             onToggleComplete = {
                 if (onCompleteDraft()) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -2071,6 +2318,7 @@ private fun SetTableRowLayout(
     repsText: String,
     rpe: Double,
     completed: Boolean,
+    weightUnit: WeightUnit,
     exerciseName: String,
     onWeightChange: (String) -> Unit,
     onRepsChange: (String) -> Unit,
@@ -2202,14 +2450,14 @@ private fun SetTableRowLayout(
             modifier = Modifier.width(54.dp)
         )
 
-        // KG
+        // Weight
         CompactSetTextField(
             value = weightText,
             onValueChange = onWeightChange,
             placeholder = "—",
             keyboardType = KeyboardType.Decimal,
             completed = completed,
-            contentDesc = "Set $setNumber weight in kg for $exerciseName",
+            contentDesc = "Set $setNumber weight in ${weightUnit.symbol} for $exerciseName",
             modifier = Modifier.weight(1f)
         )
 

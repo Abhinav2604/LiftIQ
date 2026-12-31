@@ -31,7 +31,9 @@ data class BackupExercise(
     @SerialName("primaryTargets") val primaryTargets: List<String>? = null,
     @SerialName("secondaryTargets") val secondaryTargets: List<String>? = null,
     @SerialName("emphasis") val emphasis: String? = null,
-    @SerialName("instructions") val instructions: List<String> = emptyList()
+    @SerialName("instructions") val instructions: List<String> = emptyList(),
+    @SerialName("parentExerciseId") val parentExerciseId: String? = null,
+    @SerialName("variationLabel") val variationLabel: String? = null
 )
 
 @Serializable

@@ -61,6 +61,8 @@ import com.healthapp.liftiq.data.health.HealthSdkStatus
 import com.healthapp.liftiq.domain.catalog.StarterExercises
 import com.healthapp.liftiq.domain.model.RecoveryMetrics
 import com.healthapp.liftiq.domain.model.RecoverySource
+import com.healthapp.liftiq.domain.model.TrainingGoal
+import com.healthapp.liftiq.domain.model.WeightUnit
 import com.healthapp.liftiq.ui.components.DataBackupCard
 import com.healthapp.liftiq.ui.components.LiftCard
 import com.healthapp.liftiq.ui.components.MetricTile
@@ -69,7 +71,8 @@ import com.healthapp.liftiq.ui.components.SectionLabel
 import com.healthapp.liftiq.ui.components.StatusPill
 import com.healthapp.liftiq.ui.components.formatBytesMb
 import com.healthapp.liftiq.ui.components.formatOneDecimal
-import com.healthapp.liftiq.ui.components.formatWeightKg
+import com.healthapp.liftiq.ui.components.formatWeightValue
+import com.healthapp.liftiq.ui.components.formatWeightWithUnit
 import com.healthapp.liftiq.ui.theme.LiftIqPalette
 import com.healthapp.liftiq.ui.theme.LiftIqTheme
 import com.healthapp.liftiq.ui.theme.readinessColors
@@ -92,6 +95,8 @@ fun HealthAiScreen(
     onImportData: () -> Unit,
     onOpenPrivacyPolicy: () -> Unit = {},
     onSelectPalette: (LiftIqPalette) -> Unit = {},
+    onSelectWeightUnit: (WeightUnit) -> Unit = {},
+    onSelectTrainingGoal: (TrainingGoal) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -111,9 +116,19 @@ fun HealthAiScreen(
         item(key = "manual_override_card") {
             ManualRecoveryOverrideCard(
                 recovery = uiState.recovery,
+                weightUnit = uiState.weightUnit,
                 isManualOverrideActive = uiState.isManualOverrideActive,
                 onApplyManualRecovery = onApplyManualRecovery,
                 onClearManualRecovery = onClearManualRecovery
+            )
+        }
+
+        item(key = "training_preferences_card") {
+            TrainingPreferencesCard(
+                selectedWeightUnit = uiState.weightUnit,
+                selectedTrainingGoal = uiState.trainingGoal,
+                onSelectWeightUnit = onSelectWeightUnit,
+                onSelectTrainingGoal = onSelectTrainingGoal
             )
         }
 
@@ -220,7 +235,7 @@ private fun HealthConnectCard(
             ) {
                 MetricTile(
                     label = "Weight",
-                    value = recovery.latestWeightKg?.let { "${formatWeightKg(it)} kg" } ?: "—",
+                    value = recovery.latestWeightKg?.let { formatWeightWithUnit(it, uiState.weightUnit) } ?: "—",
                     icon = Icons.Rounded.MonitorWeight,
                     modifier = Modifier.weight(1f)
                 )
@@ -311,6 +326,7 @@ private fun HealthConnectCard(
 @Composable
 private fun ManualRecoveryOverrideCard(
     recovery: RecoveryMetrics,
+    weightUnit: WeightUnit,
     isManualOverrideActive: Boolean,
     onApplyManualRecovery: (weightKg: Double?, sleepHours: Double?, rhrBpm: Double?, baselineRhrBpm: Double?) -> Unit,
     onClearManualRecovery: () -> Unit
@@ -319,21 +335,38 @@ private fun ManualRecoveryOverrideCard(
 
     val recoverySyncKey =
         "${recovery.source.name}|${recovery.latestWeightKg}|${recovery.sleepHours}|${recovery.restingHeartRateBpm}|${recovery.baselineRhrBpm}"
-    var weightText by rememberSaveable { mutableStateOf(recovery.latestWeightKg?.let { formatWeightKg(it) }.orEmpty()) }
+    var weightText by rememberSaveable { mutableStateOf(recovery.latestWeightKg?.let { formatWeightValue(it, weightUnit) }.orEmpty()) }
     var sleepText by rememberSaveable { mutableStateOf(recovery.sleepHours?.let { formatOneDecimal(it) }.orEmpty()) }
     var rhrText by rememberSaveable { mutableStateOf(recovery.restingHeartRateBpm?.let { formatOneDecimal(it) }.orEmpty()) }
     var baselineText by rememberSaveable { mutableStateOf(recovery.baselineRhrBpm?.let { formatOneDecimal(it) }.orEmpty()) }
     var lastSyncedRecoveryKey by rememberSaveable { mutableStateOf(recoverySyncKey) }
+    var lastSyncedWeightUnit by rememberSaveable { mutableStateOf(weightUnit) }
     var validationError by rememberSaveable { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(recoverySyncKey) {
-        if (recoverySyncKey != lastSyncedRecoveryKey) {
-            weightText = recovery.latestWeightKg?.let { formatWeightKg(it) }.orEmpty()
+    LaunchedEffect(recoverySyncKey, weightUnit) {
+        val recoveryChanged = recoverySyncKey != lastSyncedRecoveryKey
+        val unitChanged = weightUnit != lastSyncedWeightUnit
+        if (recoveryChanged) {
+            weightText = recovery.latestWeightKg?.let { formatWeightValue(it, weightUnit) }.orEmpty()
             sleepText = recovery.sleepHours?.let { formatOneDecimal(it) }.orEmpty()
             rhrText = recovery.restingHeartRateBpm?.let { formatOneDecimal(it) }.orEmpty()
             baselineText = recovery.baselineRhrBpm?.let { formatOneDecimal(it) }.orEmpty()
             validationError = null
             lastSyncedRecoveryKey = recoverySyncKey
+            lastSyncedWeightUnit = weightUnit
+        } else if (unitChanged) {
+            val matchesLastSyncedRecovery = recovery.latestWeightKg != null &&
+                weightText == formatWeightValue(recovery.latestWeightKg, lastSyncedWeightUnit)
+            val currentParsed = weightText.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
+            weightText = when {
+                matchesLastSyncedRecovery ->
+                    formatWeightValue(recovery.latestWeightKg, weightUnit)
+                currentParsed != null && currentParsed.isFinite() ->
+                    formatWeightValue(lastSyncedWeightUnit.toKg(currentParsed), weightUnit)
+                else -> ""
+            }
+            validationError = null
+            lastSyncedWeightUnit = weightUnit
         }
     }
 
@@ -342,8 +375,12 @@ private fun ManualRecoveryOverrideCard(
     val parsedRhr = rhrText.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
     val parsedBaseline = baselineText.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
 
+    val minBodyWeight = weightUnit.minBodyWeightDisplay
+    val maxBodyWeight = weightUnit.maxBodyWeightDisplay
+    val weightRangeLabel = "${minBodyWeight.toInt()}–${maxBodyWeight.toInt()} ${weightUnit.symbol}"
+
     val weightInvalid = weightText.isNotBlank() &&
-        (parsedWeight == null || !parsedWeight.isFinite() || parsedWeight !in 20.0..400.0)
+        (parsedWeight == null || !parsedWeight.isFinite() || parsedWeight !in minBodyWeight..maxBodyWeight)
     val sleepInvalid = sleepText.isNotBlank() &&
         (parsedSleep == null || !parsedSleep.isFinite() || parsedSleep !in 0.0..24.0)
     val rhrInvalid = rhrText.isNotBlank() &&
@@ -382,10 +419,11 @@ private fun ManualRecoveryOverrideCard(
                         weightText = it
                         validationError = null
                     },
-                    label = { Text("Weight (kg)") },
+                    label = { Text("Weight (${weightUnit.symbol})") },
+                    placeholder = { Text(weightRangeLabel) },
                     isError = weightInvalid,
                     supportingText = if (weightInvalid) {
-                        { Text("20–400 kg") }
+                        { Text(weightRangeLabel) }
                     } else null,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -479,14 +517,15 @@ private fun ManualRecoveryOverrideCard(
                 OutlinedButton(
                     onClick = {
                         when {
-                            weightInvalid -> validationError = "Weight must be between 20 and 400 kg."
+                            weightInvalid -> validationError =
+                                "Weight must be between ${minBodyWeight.toInt()} and ${maxBodyWeight.toInt()} ${weightUnit.symbol}."
                             sleepInvalid -> validationError = "Sleep must be between 0 and 24 hours."
                             rhrInvalid -> validationError = "Resting HR must be between 25 and 220 bpm."
                             baselineInvalid -> validationError = "Baseline RHR must be between 25 and 220 bpm."
                             else -> {
                                 validationError = null
                                 onApplyManualRecovery(
-                                    parsedWeight,
+                                    parsedWeight?.let { weightUnit.toKg(it) },
                                     parsedSleep,
                                     parsedRhr,
                                     parsedBaseline
@@ -804,6 +843,172 @@ private fun LiveUpdatesCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Test 30s Live Timer")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrainingPreferencesCard(
+    selectedWeightUnit: WeightUnit,
+    selectedTrainingGoal: TrainingGoal,
+    onSelectWeightUnit: (WeightUnit) -> Unit,
+    onSelectTrainingGoal: (TrainingGoal) -> Unit
+) {
+    LiftCard {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            SectionLabel(text = "Training Preferences")
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Weight Units",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Applies across workouts, routines, history, charts, and progression targets.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    WeightUnit.entries.forEach { unit ->
+                        val isSelected = unit == selectedWeightUnit
+                        Surface(
+                            onClick = { onSelectWeightUnit(unit) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainer
+                            },
+                            border = BorderStroke(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                }
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = unit.shortLabel,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        }
+                                    )
+                                    if (isSelected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = unit.displayName,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Progression Goal",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TrainingGoal.entries.forEach { goal ->
+                        val isSelected = goal == selectedTrainingGoal
+                        Surface(
+                            onClick = { onSelectTrainingGoal(goal) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainer
+                            },
+                            border = BorderStroke(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                }
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = goal.displayName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = goal.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "${goal.defaultWeeklyJunkThreshold} sets/wk cap",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                }
+                                if (isSelected) {
+                                    StatusPill(
+                                        label = "Active",
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

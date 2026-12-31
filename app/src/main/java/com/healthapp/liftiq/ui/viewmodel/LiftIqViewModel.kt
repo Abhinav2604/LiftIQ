@@ -13,11 +13,17 @@ import com.healthapp.liftiq.data.backup.BackupPreview
 import com.healthapp.liftiq.data.backup.DataBackupService
 import com.healthapp.liftiq.data.backup.ImportMode
 import com.healthapp.liftiq.ui.components.formatBackupCountsSummary
+import com.healthapp.liftiq.ui.components.formatDisplayNumber
+import com.healthapp.liftiq.ui.components.formatWeightWithUnit
 import com.healthapp.liftiq.data.health.HealthDataSource
 import com.healthapp.liftiq.data.health.HealthSdkStatus
 import com.healthapp.liftiq.data.health.RecoveryRepository
 import com.healthapp.liftiq.data.preferences.InMemoryThemePreferenceStore
+import com.healthapp.liftiq.data.preferences.InMemoryTrainingGoalPreferenceStore
+import com.healthapp.liftiq.data.preferences.InMemoryWeightUnitPreferenceStore
 import com.healthapp.liftiq.data.preferences.ThemePreferenceStore
+import com.healthapp.liftiq.data.preferences.TrainingGoalPreferenceStore
+import com.healthapp.liftiq.data.preferences.WeightUnitPreferenceStore
 import com.healthapp.liftiq.data.repository.WorkoutRepository
 import com.healthapp.liftiq.data.timer.RestTimerManager
 import com.healthapp.liftiq.data.timer.RestTimerNotifier
@@ -33,6 +39,8 @@ import com.healthapp.liftiq.domain.model.Routine
 import com.healthapp.liftiq.domain.model.RoutineExercise
 import com.healthapp.liftiq.domain.model.RoutineSetTemplate
 import com.healthapp.liftiq.domain.model.TargetMuscle
+import com.healthapp.liftiq.domain.model.TrainingGoal
+import com.healthapp.liftiq.domain.model.WeightUnit
 import com.healthapp.liftiq.domain.model.WorkoutSession
 import com.healthapp.liftiq.domain.model.WorkoutSet
 import com.healthapp.liftiq.domain.usecase.WorkoutRecommendationEngine
@@ -76,6 +84,8 @@ data class PendingBackupImport(
 
 data class LiftIqUiState(
     val selectedPalette: LiftIqPalette = LiftIqPalette.VOLT_LIME,
+    val weightUnit: WeightUnit = WeightUnit.KG,
+    val trainingGoal: TrainingGoal = TrainingGoal.HYPERTROPHY,
     val exercises: List<Exercise> = emptyList(),
     val selectedExerciseId: String? = null,
     val selectedExercise: Exercise? = null,
@@ -118,7 +128,11 @@ data class LiftIqUiState(
     val snackbarMessage: String? = null
 ) {
     val effectiveWeeklyJunkThreshold: Int
-        get() = if (recommendation.readinessState == ReadinessState.FATIGUED) 14 else 16
+        get() = if (recommendation.readinessState == ReadinessState.FATIGUED) {
+            trainingGoal.fatiguedWeeklyJunkThreshold
+        } else {
+            trainingGoal.defaultWeeklyJunkThreshold
+        }
 
     fun loggedSetCount(exerciseId: String): Int = exerciseSetCounts[exerciseId] ?: 0
 }
@@ -137,6 +151,14 @@ private data class LocalMetaState(
     val coachUiState: CoachUiState = CoachUiState(),
     val coachResultsByExercise: Map<String, CoachResult> = emptyMap(),
     val coachGeneratingExerciseId: String? = null
+)
+
+private data class MetaAndSettingsSlice(
+    val meta: LocalMetaState,
+    val routines: List<Routine>,
+    val selectedPalette: LiftIqPalette,
+    val weightUnit: WeightUnit,
+    val trainingGoal: TrainingGoal
 )
 
 private data class WorkoutSlice(
@@ -170,10 +192,15 @@ class LiftIqViewModel(
     private val restTimerNotifier: RestTimerNotifier,
     private val dataBackupService: DataBackupService,
     private val computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
-    private val themePreferenceStore: ThemePreferenceStore = InMemoryThemePreferenceStore()
+    private val themePreferenceStore: ThemePreferenceStore = InMemoryThemePreferenceStore(),
+    private val weightUnitStore: WeightUnitPreferenceStore = InMemoryWeightUnitPreferenceStore(),
+    private val trainingGoalStore: TrainingGoalPreferenceStore = InMemoryTrainingGoalPreferenceStore()
 ) : ViewModel() {
 
     val restTimerState: StateFlow<RestTimerState> = restTimerManager.state
+
+    private val weightUnitFlow = MutableStateFlow(weightUnitStore.load())
+    private val trainingGoalFlow = MutableStateFlow(trainingGoalStore.load())
 
     private val localMetaState = MutableStateFlow(
         LocalMetaState(
@@ -210,9 +237,17 @@ class LiftIqViewModel(
     private val metaAndRoutinesFlow = combine(
         localMetaState,
         routinesFlow,
-        themePreferenceStore.selectedPalette
-    ) { meta, routines, selectedPalette ->
-        Triple(meta, routines, selectedPalette)
+        themePreferenceStore.selectedPalette,
+        weightUnitFlow,
+        trainingGoalFlow
+    ) { meta, routines, selectedPalette, weightUnit, trainingGoal ->
+        MetaAndSettingsSlice(
+            meta = meta,
+            routines = routines,
+            selectedPalette = selectedPalette,
+            weightUnit = weightUnit,
+            trainingGoal = trainingGoal
+        )
     }
 
     private val effectiveExerciseIdFlow = combine(
@@ -304,7 +339,7 @@ class LiftIqViewModel(
         selectedExerciseHistoryFlow,
         recoverySliceFlow,
         metaAndRoutinesFlow
-    ) { workout, historyPair, recovery, (meta, routines, selectedPalette) ->
+    ) { workout, historyPair, recovery, (meta, routines, selectedPalette, weightUnit, trainingGoal) ->
         val resolvedExerciseId = if (
             meta.selectedExerciseId != null &&
             workout.exercises.any { it.id == meta.selectedExerciseId }
@@ -323,7 +358,9 @@ class LiftIqViewModel(
         val recommendation = recommendationEngine.recommend(
             history = history,
             weeklyMuscleGroupSets = weeklyMuscleGroupSets,
-            recovery = recovery.metrics
+            recovery = recovery.metrics,
+            goal = trainingGoal,
+            weightUnit = weightUnit
         )
 
         val activeRoutine = workout.activeSession?.routineId?.let { routineId ->
@@ -386,7 +423,9 @@ class LiftIqViewModel(
                         recommendationEngine.recommend(
                             history = allSetsByExercise[exerciseId].orEmpty(),
                             weeklyMuscleGroupSets = weeklySets,
-                            recovery = recovery.metrics
+                            recovery = recovery.metrics,
+                            goal = trainingGoal,
+                            weightUnit = weightUnit
                         )
                     )
                 }
@@ -395,6 +434,8 @@ class LiftIqViewModel(
 
         LiftIqUiState(
             selectedPalette = selectedPalette,
+            weightUnit = weightUnit,
+            trainingGoal = trainingGoal,
             exercises = workout.exercises,
             selectedExerciseId = resolvedExerciseId,
             selectedExercise = selectedExercise,
@@ -437,6 +478,8 @@ class LiftIqViewModel(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = LiftIqUiState(
                 selectedPalette = themePreferenceStore.selectedPalette.value,
+                weightUnit = weightUnitFlow.value,
+                trainingGoal = trainingGoalFlow.value,
                 hasNotificationPermission = restTimerNotifier.hasPostNotificationPermission(),
                 canPostPromotedNotifications = restTimerNotifier.canPostPromotedNotifications()
             )
@@ -449,6 +492,16 @@ class LiftIqViewModel(
 
     fun setPalette(palette: LiftIqPalette) {
         themePreferenceStore.setPalette(palette)
+    }
+
+    fun setWeightUnit(unit: WeightUnit) {
+        weightUnitStore.save(unit)
+        weightUnitFlow.value = unit
+    }
+
+    fun setTrainingGoal(goal: TrainingGoal) {
+        trainingGoalStore.save(goal)
+        trainingGoalFlow.value = goal
     }
 
     fun setActiveWorkoutMinimized(minimized: Boolean) {
@@ -733,8 +786,9 @@ class LiftIqViewModel(
             showSnackbar("Select an exercise first.")
             return
         }
+        val unit = weightUnitFlow.value
         if (!isValidSetInput(weightKg, reps, rpe)) {
-            showSnackbar("Enter valid weight (0–2000 kg), reps (1–1000), and RPE (1–10).")
+            showSnackbar(invalidSetInputMessage(unit))
             return
         }
 
@@ -751,7 +805,7 @@ class LiftIqViewModel(
                 exerciseName = exercise.name
             )
             showSnackbar(
-                "Logged ${formatWeight(weightKg)} kg × $reps @ RPE ${formatOneDecimal(rpe)} • Rest ${currentState.defaultRestSeconds}s"
+                "Logged ${formatWeightWithUnit(weightKg, unit)} × $reps @ RPE ${formatOneDecimal(rpe)} • Rest ${currentState.defaultRestSeconds}s"
             )
         }
     }
@@ -763,8 +817,9 @@ class LiftIqViewModel(
         rpe: Double,
         restSecondsOverride: Int? = null
     ) {
+        val unit = weightUnitFlow.value
         if (!isValidSetInput(weightKg, reps, rpe)) {
-            showSnackbar("Enter valid weight (0–2000 kg), reps (1–1000), and RPE (1–10).")
+            showSnackbar(invalidSetInputMessage(unit))
             return
         }
         val currentState = uiState.value
@@ -786,14 +841,15 @@ class LiftIqViewModel(
                 exerciseName = exerciseName
             )
             showSnackbar(
-                "Logged ${formatWeight(weightKg)} kg × $reps @ RPE ${formatOneDecimal(rpe)} • Rest ${restSec}s"
+                "Logged ${formatWeightWithUnit(weightKg, unit)} × $reps @ RPE ${formatOneDecimal(rpe)} • Rest ${restSec}s"
             )
         }
     }
 
     fun updateLoggedSet(setId: String, weightKg: Double, reps: Int, rpe: Double) {
+        val unit = weightUnitFlow.value
         if (!isValidSetInput(weightKg, reps, rpe)) {
-            showSnackbar("Enter valid weight (0–2000 kg), reps (1–1000), and RPE (1–10).")
+            showSnackbar(invalidSetInputMessage(unit))
             return
         }
         viewModelScope.launch {
@@ -806,9 +862,12 @@ class LiftIqViewModel(
         }
     }
 
+    private fun invalidSetInputMessage(unit: WeightUnit): String =
+        "Enter valid weight (0–${formatDisplayNumber(unit.maxSetWeightDisplay)} ${unit.symbol}), reps (1–1000), and RPE (1–10)."
+
     private fun isValidSetInput(weightKg: Double, reps: Int, rpe: Double): Boolean =
         weightKg.isFinite() &&
-            weightKg in 0.0..2000.0 &&
+            weightKg in 0.0..WeightUnit.MAX_SET_WEIGHT_KG &&
             reps in 1..1000 &&
             rpe.isFinite() &&
             rpe in 1.0..10.0
@@ -826,7 +885,10 @@ class LiftIqViewModel(
         equipment: String,
         movementPattern: MovementPattern = MovementPattern.OTHER,
         primaryTargets: List<TargetMuscle> = emptyList(),
+        emphasis: String = "",
         instructions: List<String> = emptyList(),
+        parentExerciseId: String? = null,
+        variationLabel: String? = null,
         onCreated: (Exercise) -> Unit = {}
     ) {
         val trimmedName = name.trim()
@@ -842,7 +904,10 @@ class LiftIqViewModel(
                 equipment = safeEquipment,
                 movementPattern = movementPattern,
                 primaryTargets = primaryTargets,
-                instructions = instructions
+                emphasis = emphasis.trim(),
+                instructions = instructions,
+                parentExerciseId = parentExerciseId,
+                variationLabel = variationLabel?.trim()?.takeIf { it.isNotEmpty() }
             )
             selectExercise(created.id)
             showSnackbar("Added ${created.name}.")
@@ -900,9 +965,10 @@ class LiftIqViewModel(
             showSnackbar("Enter at least one recovery metric to apply an override.")
             return
         }
+        val unit = weightUnitFlow.value
         val validationError = when {
             weightKg != null && (!weightKg.isFinite() || weightKg !in 20.0..400.0) ->
-                "Weight must be between 20 and 400 kg."
+                "Weight must be between ${formatDisplayNumber(unit.minBodyWeightDisplay)} and ${formatDisplayNumber(unit.maxBodyWeightDisplay)} ${unit.symbol}."
             sleepHours != null && (!sleepHours.isFinite() || sleepHours !in 0.0..24.0) ->
                 "Sleep hours must be between 0 and 24."
             rhrBpm != null && (!rhrBpm.isFinite() || rhrBpm !in 25.0..220.0) ->
@@ -1061,7 +1127,9 @@ class LiftIqViewModel(
             ?: recommendationEngine.recommend(
                 history = exerciseHistory,
                 weeklyMuscleGroupSets = currentState.weeklySetsByMuscleGroup[exercise.muscleGroup] ?: 0,
-                recovery = currentState.recovery
+                recovery = currentState.recovery,
+                goal = currentState.trainingGoal,
+                weightUnit = currentState.weightUnit
             )
 
         viewModelScope.launch {
@@ -1183,11 +1251,6 @@ class LiftIqViewModel(
         return "$whole.$frac"
     }
 
-    private fun formatWeight(value: Double): String {
-        val rounded = (value * 10.0).roundToInt()
-        return if (rounded % 10 == 0) "${rounded / 10}" else formatOneDecimal(value)
-    }
-
     companion object {
         fun factory(container: AppContainer): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
@@ -1203,7 +1266,9 @@ class LiftIqViewModel(
                             healthDataSource = container.healthDataSource,
                             restTimerNotifier = container.restTimerNotifier,
                             dataBackupService = container.dataBackupService,
-                            themePreferenceStore = container.themePreferenceStore
+                            themePreferenceStore = container.themePreferenceStore,
+                            weightUnitStore = container.weightUnitPreferenceStore,
+                            trainingGoalStore = container.trainingGoalPreferenceStore
                         ) as T
                     }
                     throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

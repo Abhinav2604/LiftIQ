@@ -13,6 +13,8 @@ import com.healthapp.liftiq.data.backup.ImportResult
 import com.healthapp.liftiq.data.health.HealthDataSource
 import com.healthapp.liftiq.data.health.HealthSdkStatus
 import com.healthapp.liftiq.data.health.RecoveryRepository
+import com.healthapp.liftiq.data.preferences.InMemoryTrainingGoalPreferenceStore
+import com.healthapp.liftiq.data.preferences.InMemoryWeightUnitPreferenceStore
 import com.healthapp.liftiq.data.repository.WorkoutRepository
 import com.healthapp.liftiq.data.timer.RestTimerManager
 import com.healthapp.liftiq.data.timer.RestTimerNotifier
@@ -28,6 +30,8 @@ import com.healthapp.liftiq.domain.model.Routine
 import com.healthapp.liftiq.domain.model.RoutineExercise
 import com.healthapp.liftiq.domain.model.RoutineSetTemplate
 import com.healthapp.liftiq.domain.model.TargetMuscle
+import com.healthapp.liftiq.domain.model.TrainingGoal
+import com.healthapp.liftiq.domain.model.WeightUnit
 import com.healthapp.liftiq.domain.model.WorkoutSession
 import com.healthapp.liftiq.domain.model.WorkoutSet
 import com.healthapp.liftiq.domain.usecase.WorkoutRecommendationEngine
@@ -143,18 +147,24 @@ class LiftIqViewModelTest {
             equipment: String,
             movementPattern: MovementPattern,
             primaryTargets: List<TargetMuscle>,
-            instructions: List<String>
+            emphasis: String,
+            instructions: List<String>,
+            parentExerciseId: String?,
+            variationLabel: String?
         ): Exercise {
             val cleanedInstructions = instructions.map { it.trim() }.filter { it.isNotEmpty() }
             val ex = Exercise(
                 id = "custom_${nextExerciseIndex++}",
-                name = name,
+                name = name.trim(),
                 muscleGroup = muscleGroup,
-                equipment = equipment,
+                equipment = equipment.trim(),
                 isCustom = true,
                 movementPattern = movementPattern,
                 primaryTargets = primaryTargets,
-                instructions = cleanedInstructions
+                emphasis = emphasis.trim(),
+                instructions = cleanedInstructions,
+                parentExerciseId = parentExerciseId?.trim()?.ifEmpty { null },
+                variationLabel = variationLabel?.trim()?.ifEmpty { null }
             )
             exercisesFlow.value = exercisesFlow.value + ex
             return ex
@@ -443,7 +453,9 @@ class LiftIqViewModelTest {
         dataBackupService: FakeDataBackupService = FakeDataBackupService(),
         recoveryRepository: FakeRecoveryRepository = FakeRecoveryRepository(),
         healthDataSource: FakeHealthDataSource = FakeHealthDataSource(),
-        workoutRepository: FakeWorkoutRepository = FakeWorkoutRepository(initialExercises = initialExercises)
+        workoutRepository: FakeWorkoutRepository = FakeWorkoutRepository(initialExercises = initialExercises),
+        weightUnitStore: InMemoryWeightUnitPreferenceStore = InMemoryWeightUnitPreferenceStore(),
+        trainingGoalStore: InMemoryTrainingGoalPreferenceStore = InMemoryTrainingGoalPreferenceStore()
     ): Triple<LiftIqViewModel, FakeRestTimerNotifier, FakeOnDeviceCoachService> {
         val notifier = FakeRestTimerNotifier()
         val coach = FakeOnDeviceCoachService()
@@ -463,7 +475,9 @@ class LiftIqViewModelTest {
             healthDataSource = healthDataSource,
             restTimerNotifier = notifier,
             dataBackupService = dataBackupService,
-            computationDispatcher = testDispatcher
+            computationDispatcher = testDispatcher,
+            weightUnitStore = weightUnitStore,
+            trainingGoalStore = trainingGoalStore
         )
         return Triple(viewModel, notifier, coach)
     }
@@ -633,6 +647,48 @@ class LiftIqViewModelTest {
             assertEquals(createdFromCallback?.id, state.selectedExerciseId)
             assertEquals(expectedSteps, state.selectedExercise?.instructions)
             assertEquals("Added Meadows Row.", state.snackbarMessage)
+
+            collectJob.cancel()
+        }
+
+    @Test
+    fun addCustomExercise_persistsEmphasisParentExerciseIdAndVariationLabel() =
+        runTest(testDispatcher) {
+            val (viewModel, _, _) = createViewModel(this)
+            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.uiState.collect {}
+            }
+
+            runCurrent()
+            var createdFromCallback: Exercise? = null
+            viewModel.addCustomExercise(
+                name = "Bench Press (Larsen)",
+                muscleGroup = MuscleGroup.CHEST,
+                equipment = "Barbell",
+                movementPattern = MovementPattern.HORIZONTAL_PUSH,
+                primaryTargets = listOf(TargetMuscle.MID_CHEST),
+                emphasis = "Chest stability without leg drive",
+                instructions = listOf("Lift feet off the floor", "Press under control"),
+                parentExerciseId = "bench",
+                variationLabel = "  Larsen  ",
+                onCreated = { createdFromCallback = it }
+            )
+            runCurrent()
+
+            val created = createdFromCallback
+            assertNotNull(created)
+            assertEquals("Chest stability without leg drive", created?.emphasis)
+            assertEquals("bench", created?.parentExerciseId)
+            assertEquals("Larsen", created?.variationLabel)
+            assertTrue(created?.isVariation == true)
+            assertEquals("bench", created?.baseExerciseId)
+
+            val selected = viewModel.uiState.value.selectedExercise
+            assertEquals(created?.id, selected?.id)
+            assertEquals("Chest stability without leg drive", selected?.emphasis)
+            assertEquals("bench", selected?.parentExerciseId)
+            assertEquals("Larsen", selected?.variationLabel)
+            assertEquals("Added Bench Press (Larsen).", viewModel.uiState.value.snackbarMessage)
 
             collectJob.cancel()
         }
@@ -867,7 +923,7 @@ class LiftIqViewModelTest {
             Triple(Double.NaN, 8, 8.0),
             Triple(Double.POSITIVE_INFINITY, 8, 8.0),
             Triple(-1.0, 8, 8.0),
-            Triple(2000.5, 8, 8.0),
+            Triple(100_000.5, 8, 8.0),
             Triple(100.0, 0, 8.0),
             Triple(100.0, 1001, 8.0),
             Triple(100.0, 8, 0.5),
@@ -879,7 +935,7 @@ class LiftIqViewModelTest {
             runCurrent()
             assertEquals(0, viewModel.uiState.value.sessionSets.size)
             assertEquals(
-                "Enter valid weight (0–2000 kg), reps (1–1000), and RPE (1–10).",
+                "Enter valid weight (0–100000 kg), reps (1–1000), and RPE (1–10).",
                 viewModel.uiState.value.snackbarMessage
             )
             viewModel.clearSnackbar()
@@ -1313,4 +1369,77 @@ class LiftIqViewModelTest {
 
         collectJob.cancel()
     }
+
+    @Test
+    fun setWeightUnitAndTrainingGoal_persistAndRecomputeRecommendationsAndThresholds() =
+        runTest(testDispatcher) {
+            val unitStore = InMemoryWeightUnitPreferenceStore()
+            val goalStore = InMemoryTrainingGoalPreferenceStore()
+            val (viewModel, _, _) = createViewModel(
+                timerScope = this,
+                weightUnitStore = unitStore,
+                trainingGoalStore = goalStore
+            )
+            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.uiState.collect {}
+            }
+
+            runCurrent()
+            assertEquals(WeightUnit.KG, viewModel.uiState.value.weightUnit)
+            assertEquals(TrainingGoal.HYPERTROPHY, viewModel.uiState.value.trainingGoal)
+            assertEquals(16, viewModel.uiState.value.effectiveWeeklyJunkThreshold)
+
+            viewModel.startWorkoutWithExercises("Upper", listOf("bench", "squat"))
+            runCurrent()
+            val oneThirtyFiveKg = WeightUnit.LBS.toKg(135.0)
+            viewModel.logSetForExercise("bench", weightKg = oneThirtyFiveKg, reps = 10, rpe = 8.0)
+            runCurrent()
+
+            viewModel.setWeightUnit(WeightUnit.LBS)
+            runCurrent()
+            assertEquals(WeightUnit.LBS, unitStore.load())
+            assertEquals(WeightUnit.LBS, viewModel.uiState.value.weightUnit)
+            assertEquals(WeightUnit.LBS, viewModel.uiState.value.recommendation.weightUnit)
+            assertEquals(WeightUnit.LBS, viewModel.uiState.value.recommendationsByExercise["squat"]?.weightUnit)
+            assertEquals(140.0, WeightUnit.LBS.fromKg(viewModel.uiState.value.recommendation.suggestedWeightKg), 0.001)
+            assertTrue(viewModel.uiState.value.recommendation.rationale.contains("+5 lbs"))
+
+            viewModel.setTrainingGoal(TrainingGoal.STRENGTH)
+            runCurrent()
+            assertEquals(TrainingGoal.STRENGTH, goalStore.load())
+            assertEquals(TrainingGoal.STRENGTH, viewModel.uiState.value.trainingGoal)
+            assertEquals(TrainingGoal.STRENGTH, viewModel.uiState.value.recommendation.goal)
+            assertEquals(4, viewModel.uiState.value.recommendation.suggestedReps)
+            assertEquals(4, viewModel.uiState.value.recommendationsByExercise["squat"]?.suggestedReps)
+            assertEquals(12, viewModel.uiState.value.effectiveWeeklyJunkThreshold)
+
+            viewModel.setTrainingGoal(TrainingGoal.MAINTAIN)
+            runCurrent()
+            assertEquals(10, viewModel.uiState.value.effectiveWeeklyJunkThreshold)
+            assertEquals(oneThirtyFiveKg, viewModel.uiState.value.recommendation.suggestedWeightKg, 0.001)
+            assertEquals(10, viewModel.uiState.value.recommendation.suggestedReps)
+
+            // Validation message reflects LBS range
+            viewModel.logSet(weightKg = -1.0, reps = 8, rpe = 8.0)
+            runCurrent()
+            assertEquals(
+                "Enter valid weight (0–220000 lbs), reps (1–1000), and RPE (1–10).",
+                viewModel.uiState.value.snackbarMessage
+            )
+
+            viewModel.applyManualRecovery(weightKg = 10.0, sleepHours = null, rhrBpm = null, baselineRhrBpm = null)
+            runCurrent()
+            assertEquals(
+                "Weight must be between 45 and 880 lbs.",
+                viewModel.uiState.value.snackbarMessage
+            )
+
+            // Logged snackbar uses active unit
+            viewModel.logSet(weightKg = WeightUnit.LBS.toKg(140.0), reps = 8, rpe = 7.5)
+            runCurrent()
+            assertTrue(viewModel.uiState.value.snackbarMessage?.startsWith("Logged 140 lbs × 8") == true)
+
+            viewModel.stopRestTimer()
+            collectJob.cancel()
+        }
 }

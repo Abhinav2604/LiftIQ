@@ -286,7 +286,98 @@ class BackupImportPlannerTest {
         assertTrue(plan.routineExercisesToUpsert.isEmpty())
     }
 
-    private fun exercise(id: String, name: String, isCustom: Boolean): ExerciseEntity =
+    @Test
+    fun starterVariationIdsAreProtectedAndOrphanParentExerciseIdIsCleared() {
+        val existing = LocalDatabaseSnapshot(
+            exercises = listOf(
+                exercise(id = "lat_pulldown", name = "Lat Pulldown", isCustom = false),
+                exercise(
+                    id = "lat_pulldown_wide_grip",
+                    name = "Lat Pulldown (Wide Grip)",
+                    isCustom = false,
+                    parentExerciseId = "lat_pulldown",
+                    variationLabel = "Wide Grip"
+                ),
+                exercise(id = "local_custom_base", name = "Local Custom Base", isCustom = true)
+            ),
+            routines = emptyList(),
+            routineExercises = emptyList(),
+            sessions = emptyList(),
+            sets = emptyList()
+        )
+        val doc = BackupDocument(
+            format = BACKUP_FORMAT,
+            schemaVersion = SUPPORTED_BACKUP_SCHEMA_VERSION,
+            exercises = listOf(
+                backupExercise(
+                    id = "lat_pulldown_wide_grip",
+                    name = "Spoofed Wide Pulldown",
+                    isCustom = true,
+                    parentExerciseId = "lat_pulldown",
+                    variationLabel = "Spoofed"
+                ),
+                backupExercise(
+                    id = "custom_valid_starter_child",
+                    name = "Lat Pulldown (MAG)",
+                    isCustom = true,
+                    parentExerciseId = "lat_pulldown",
+                    variationLabel = "MAG"
+                ),
+                backupExercise(
+                    id = "custom_imported_base",
+                    name = "Imported Base",
+                    isCustom = true
+                ),
+                backupExercise(
+                    id = "custom_valid_imported_child",
+                    name = "Imported Base (Paused)",
+                    isCustom = true,
+                    parentExerciseId = "custom_imported_base",
+                    variationLabel = "Paused"
+                ),
+                backupExercise(
+                    id = "custom_local_child",
+                    name = "Local Child",
+                    isCustom = true,
+                    parentExerciseId = "local_custom_base",
+                    variationLabel = "Tempo"
+                ),
+                backupExercise(
+                    id = "custom_orphan_child",
+                    name = "Orphan Child",
+                    isCustom = true,
+                    parentExerciseId = "missing_parent",
+                    variationLabel = "Orphan"
+                )
+            )
+        )
+
+        val mergePlan = BackupImportPlanner.plan(doc, existing, ImportMode.MERGE)
+        val mergeById = mergePlan.exercisesToUpsert.associateBy { it.id }
+        assertFalse(mergeById.containsKey("lat_pulldown_wide_grip"))
+        assertEquals("lat_pulldown", mergeById.getValue("custom_valid_starter_child").parentExerciseId)
+        assertEquals("MAG", mergeById.getValue("custom_valid_starter_child").variationLabel)
+        assertEquals("custom_imported_base", mergeById.getValue("custom_valid_imported_child").parentExerciseId)
+        assertEquals("local_custom_base", mergeById.getValue("custom_local_child").parentExerciseId)
+        assertNull(mergeById.getValue("custom_orphan_child").parentExerciseId)
+
+        // In REPLACE mode, local_custom_base is wiped, so custom_local_child also loses its orphan parentExerciseId.
+        val replacePlan = BackupImportPlanner.plan(doc, existing, ImportMode.REPLACE)
+        val replaceById = replacePlan.exercisesToUpsert.associateBy { it.id }
+        assertFalse(replaceById.containsKey("lat_pulldown_wide_grip"))
+        assertEquals("lat_pulldown", replaceById.getValue("custom_valid_starter_child").parentExerciseId)
+        assertEquals("custom_imported_base", replaceById.getValue("custom_valid_imported_child").parentExerciseId)
+        assertNull(replaceById.getValue("custom_local_child").parentExerciseId)
+        assertNull(replaceById.getValue("custom_orphan_child").parentExerciseId)
+    }
+
+    private fun exercise(
+        id: String,
+        name: String,
+        isCustom: Boolean,
+        parentExerciseId: String? = null,
+        variationLabel: String? = null
+    ): ExerciseEntity =
         ExerciseEntity(
             id = id,
             name = name,
@@ -297,10 +388,18 @@ class BackupImportPlannerTest {
             primaryTargets = "MID_CHEST",
             secondaryTargets = "",
             emphasis = "",
-            instructions = ""
+            instructions = "",
+            parentExerciseId = parentExerciseId,
+            variationLabel = variationLabel
         )
 
-    private fun backupExercise(id: String, name: String, isCustom: Boolean): BackupExercise =
+    private fun backupExercise(
+        id: String,
+        name: String,
+        isCustom: Boolean,
+        parentExerciseId: String? = null,
+        variationLabel: String? = null
+    ): BackupExercise =
         BackupExercise(
             id = id,
             name = name,
@@ -311,6 +410,8 @@ class BackupImportPlannerTest {
             primaryTargets = listOf("MID_CHEST"),
             secondaryTargets = emptyList(),
             emphasis = "",
-            instructions = emptyList()
+            instructions = emptyList(),
+            parentExerciseId = parentExerciseId,
+            variationLabel = variationLabel
         )
 }

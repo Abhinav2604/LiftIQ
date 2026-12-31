@@ -1,5 +1,6 @@
 package com.healthapp.liftiq.ui.components
 
+import com.healthapp.liftiq.domain.model.WeightUnit
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -9,6 +10,56 @@ import kotlin.math.roundToLong
 
 private val shortDateFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.US)
 private val timeFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
+
+fun formatDisplayNumber(value: Double): String {
+    if (!value.isFinite()) return "—"
+    val tenths = (value * 10.0).roundToLong()
+    if (tenths == 0L) return "0"
+    val sign = if (tenths < 0L) "-" else ""
+    val absTenths = abs(tenths)
+    return if (absTenths % 10L == 0L) {
+        "$sign${absTenths / 10L}"
+    } else {
+        "$sign${absTenths / 10L}.${absTenths % 10L}"
+    }
+}
+
+fun formatWeightValue(weightKg: Double, unit: WeightUnit): String =
+    formatDisplayNumber(unit.fromKg(weightKg))
+
+fun formatWeightWithUnit(weightKg: Double, unit: WeightUnit): String =
+    "${formatWeightValue(weightKg, unit)} ${unit.symbol}"
+
+fun formatFullVolume(volumeKg: Double, unit: WeightUnit): String {
+    if (!volumeKg.isFinite()) return "—"
+    val converted = unit.fromKg(volumeKg)
+    if (!converted.isFinite()) return "—"
+    return "%,d ${unit.symbol}".format(Locale.US, converted.roundToLong())
+}
+
+fun formatCompactVolume(volumeKg: Double, unit: WeightUnit): String {
+    if (!volumeKg.isFinite()) return "—"
+    return when (unit) {
+        WeightUnit.KG -> {
+            when {
+                volumeKg >= 1_000_000_000.0 -> "${"%.1f".format(Locale.US, volumeKg / 1_000_000_000.0)}B kg"
+                volumeKg >= 1_000_000.0 -> "${"%.1f".format(Locale.US, volumeKg / 1_000_000.0)}M kg"
+                volumeKg >= 1_000.0 -> "${"%.1f".format(Locale.US, volumeKg / 1_000.0)}t"
+                else -> "${volumeKg.roundToLong()} kg"
+            }
+        }
+        WeightUnit.LBS -> {
+            val lbs = unit.fromKg(volumeKg)
+            if (!lbs.isFinite()) return "—"
+            when {
+                lbs >= 1_000_000_000.0 -> "${"%.1f".format(Locale.US, lbs / 1_000_000_000.0)}B lbs"
+                lbs >= 1_000_000.0 -> "${"%.1f".format(Locale.US, lbs / 1_000_000.0)}M lbs"
+                lbs >= 1_000.0 -> "${"%.1f".format(Locale.US, lbs / 1_000.0)}k lbs"
+                else -> "${lbs.roundToLong()} lbs"
+            }
+        }
+    }
+}
 
 fun formatWeightKg(value: Double): String {
     if (!value.isFinite()) return "—"

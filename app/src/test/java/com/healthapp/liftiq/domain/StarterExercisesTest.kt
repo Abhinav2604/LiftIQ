@@ -4,8 +4,11 @@ import com.healthapp.liftiq.domain.catalog.StarterExercises
 import com.healthapp.liftiq.domain.model.MovementPattern
 import com.healthapp.liftiq.domain.model.MuscleGroup
 import com.healthapp.liftiq.domain.model.TargetMuscle
+import com.healthapp.liftiq.ui.components.exerciseArtworkRes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -168,5 +171,93 @@ class StarterExercisesTest {
         assertFalse(TargetMuscle.CALVES in byId.getValue("step_up").secondaryTargets)
         assertTrue(byId.getValue("bulgarian_split_squat").secondaryTargets.isNotEmpty())
         assertEquals("Lying Leg Curl", byId.getValue("leg_curl").name)
+    }
+
+    @Test
+    fun catalog_variationHierarchyInvariantsHold() {
+        val byId = catalog.associateBy { it.id }
+        val baseExercises = catalog.filter { it.parentExerciseId == null }
+        val variations = catalog.filter { it.parentExerciseId != null }
+
+        assertTrue("Expected starter variations in catalog", variations.isNotEmpty())
+
+        baseExercises.forEach { base ->
+            assertNull("${base.id} is a base exercise and must have null parentExerciseId", base.parentExerciseId)
+            assertNull("${base.id} is a base exercise and must have null variationLabel", base.variationLabel)
+            assertFalse("${base.id} must have isVariation == false", base.isVariation)
+            assertEquals(base.id, base.baseExerciseId)
+        }
+
+        val seenParentLabels = mutableSetOf<Pair<String, String>>()
+        variations.forEach { variation ->
+            val parentId = variation.parentExerciseId!!
+            assertTrue("${variation.id} must have isVariation == true", variation.isVariation)
+            assertTrue("${variation.id} cannot parent itself", parentId != variation.id)
+
+            val parent = byId[parentId]
+            assertNotNull("${variation.id} references missing parentExerciseId '$parentId'", parent)
+            assertNull(
+                "${variation.id} references '${parent!!.id}' which is itself a variation (no nested hierarchy allowed)",
+                parent.parentExerciseId
+            )
+
+            val label = variation.variationLabel
+            assertTrue(
+                "${variation.id} must have a non-blank variationLabel",
+                !label.isNullOrBlank()
+            )
+            val normalizedKey = parentId to label!!.trim().lowercase()
+            assertTrue(
+                "Duplicate variationLabel '${label}' under parent '$parentId' (on ${variation.id})",
+                seenParentLabels.add(normalizedKey)
+            )
+
+            assertEquals(
+                "${variation.id} muscleGroup must match parent ${parent.id}",
+                parent.muscleGroup,
+                variation.muscleGroup
+            )
+            assertEquals(
+                "${variation.id} movementPattern must match parent ${parent.id}",
+                parent.movementPattern,
+                variation.movementPattern
+            )
+            assertEquals(parent.id, variation.baseExerciseId)
+        }
+    }
+
+    @Test
+    fun catalog_everyStarterExerciseAndVariationResolvesArtwork() {
+        catalog.forEach { exercise ->
+            val resId = exerciseArtworkRes(exercise.id, exercise.parentExerciseId)
+            assertNotNull(
+                "Expected non-null artwork resource for ${exercise.id} (parent=${exercise.parentExerciseId})",
+                resId
+            )
+        }
+    }
+
+    @Test
+    fun catalog_keyVariationFamiliesExist() {
+        val byParent = catalog
+            .filter { it.parentExerciseId != null }
+            .groupBy { it.parentExerciseId!! }
+            .mapValues { (_, list) -> list.map { it.id }.toSet() }
+
+        val latPulldownVariations = byParent.getValue("lat_pulldown")
+        assertTrue("lat_pulldown_wide_grip" in latPulldownVariations)
+        assertTrue("lat_pulldown_neutral_grip" in latPulldownVariations)
+        assertTrue("lat_pulldown_close_v_bar" in latPulldownVariations)
+        assertTrue("lat_pulldown_underhand" in latPulldownVariations)
+        assertTrue("lat_pulldown_single_arm" in latPulldownVariations)
+
+        val legPressVariations = byParent.getValue("leg_press")
+        assertTrue("leg_press_low_narrow" in legPressVariations)
+        assertTrue("leg_press_high_wide" in legPressVariations)
+        assertTrue("leg_press_single_leg" in legPressVariations)
+
+        val benchPressVariations = byParent.getValue("bench_press")
+        assertTrue("bench_press_wide_grip" in benchPressVariations)
+        assertTrue("bench_press_paused" in benchPressVariations)
     }
 }

@@ -12,5 +12,7 @@ data class ExerciseRecommendation(
     val suggestedReps: Int,
     val isJunkVolumeWarning: Boolean,
     val readinessState: ReadinessState,
-    val rationale: String
+    val rationale: String,
+    val goal: TrainingGoal = TrainingGoal.HYPERTROPHY,
+    val weightUnit: WeightUnit = WeightUnit.KG
 )

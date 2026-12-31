@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -50,13 +52,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.healthapp.liftiq.domain.model.CompletedWorkout
 import com.healthapp.liftiq.domain.model.Exercise
+import com.healthapp.liftiq.domain.model.WeightUnit
 import com.healthapp.liftiq.domain.model.WorkoutSet
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.roundToInt
 
 enum class ExerciseDetailTab(val label: String) {
     HOW_TO("How to do it"),
@@ -73,19 +76,43 @@ private data class ExerciseHistorySession(
     val sets: List<WorkoutSet>
 )
 
+/**
+ * Returns the parent exercise (if present) followed by all sibling variations sharing the same
+ * [Exercise.baseExerciseId], preserving catalog order.
+ */
+fun siblingVariationsFor(
+    exercise: Exercise,
+    allExercises: List<Exercise>
+): List<Exercise> {
+    val baseId = exercise.baseExerciseId
+    val parent = allExercises.firstOrNull { it.id == baseId }
+    val variants = allExercises.filter { it.parentExerciseId == baseId }
+    return buildList {
+        if (parent != null) add(parent)
+        variants.forEach { variant ->
+            if (variant.id != parent?.id) add(variant)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExerciseDetailSheet(
     exercise: Exercise,
     allSets: List<WorkoutSet>,
     completedWorkouts: List<CompletedWorkout>,
+    weightUnit: WeightUnit = WeightUnit.KG,
     initialTab: ExerciseDetailTab = ExerciseDetailTab.HOW_TO,
+    siblingVariations: List<Exercise> = emptyList(),
+    onSelectVariation: ((Exercise) -> Unit)? = null,
     primaryActionLabel: String? = null,
     onPrimaryAction: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var selectedTab by rememberSaveable(exercise.id, initialTab) { mutableStateOf(initialTab) }
+    var selectedTab by rememberSaveable(exercise.baseExerciseId, initialTab) {
+        mutableStateOf(initialTab)
+    }
 
     val exerciseSets = remember(exercise.id, allSets, completedWorkouts) {
         val fromAll = allSets.filter { it.exerciseId == exercise.id }
@@ -214,6 +241,57 @@ fun ExerciseDetailSheet(
                     }
                 }
 
+                if (siblingVariations.size > 1 && onSelectVariation != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SectionLabel(text = "Variations (${siblingVariations.size})")
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            items(siblingVariations, key = { it.id }) { variant ->
+                                val isSelected = variant.id == exercise.id
+                                val chipLabel = if (!variant.isVariation) {
+                                    "Standard"
+                                } else {
+                                    variant.variationLabel?.takeIf { it.isNotBlank() } ?: variant.name
+                                }
+                                Surface(
+                                    onClick = { if (!isSelected) onSelectVariation(variant) },
+                                    modifier = Modifier.semantics { selected = isSelected },
+                                    shape = CircleShape,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainer
+                                    },
+                                    border = BorderStroke(
+                                        width = 1.dp,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant
+                                        }
+                                    )
+                                ) {
+                                    Text(
+                                        text = chipLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 ExerciseDetailTabBar(
                     selectedTab = selectedTab,
                     historyCount = historySessions.size,
@@ -232,13 +310,15 @@ fun ExerciseDetailSheet(
                     ExerciseDetailTab.HOW_TO -> ExerciseHowToTabContent(exercise = exercise)
                     ExerciseDetailTab.HISTORY -> ExerciseHistoryTabContent(
                         exerciseName = exercise.name,
-                        sessions = historySessions
+                        sessions = historySessions,
+                        weightUnit = weightUnit
                     )
                     ExerciseDetailTab.STATS -> ExerciseStatsTabContent(
                         exerciseSets = exerciseSets,
                         bestE1rm = bestE1rm,
                         heaviestWeight = heaviestWeight,
-                        topSet = topSet
+                        topSet = topSet,
+                        weightUnit = weightUnit
                     )
                 }
             }
@@ -363,11 +443,41 @@ private fun ExerciseHowToTabContent(exercise: Exercise) {
                     )
                 }
                 if (exercise.emphasis.isNotBlank()) {
-                    Text(
-                        text = exercise.emphasis,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (exercise.isVariation) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "VARIATION FOCUS",
+                                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.6.sp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = exercise.emphasis,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = exercise.emphasis,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -418,7 +528,8 @@ private fun ExerciseHowToTabContent(exercise: Exercise) {
 @Composable
 private fun ExerciseHistoryTabContent(
     exerciseName: String,
-    sessions: List<ExerciseHistorySession>
+    sessions: List<ExerciseHistorySession>,
+    weightUnit: WeightUnit = WeightUnit.KG
 ) {
     if (sessions.isEmpty()) {
         Column(
@@ -492,7 +603,7 @@ private fun ExerciseHistoryTabContent(
                         }
                         if (session.bestE1rm > 0.0) {
                             StatusPill(
-                                label = "e1RM ${session.bestE1rm.roundToInt()} kg",
+                                label = "e1RM ${formatWeightWithUnit(session.bestE1rm, weightUnit)}",
                                 containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                                 contentColor = MaterialTheme.colorScheme.primary
                             )
@@ -517,7 +628,7 @@ private fun ExerciseHistoryTabContent(
                                     modifier = Modifier.weight(0.9f)
                                 )
                                 Text(
-                                    text = "${formatWeightKg(set.weightKg)} kg × ${set.reps}",
+                                    text = "${formatWeightWithUnit(set.weightKg, weightUnit)} × ${set.reps}",
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         fontFeatureSettings = "tnum"
                                     ),
@@ -552,7 +663,8 @@ private fun ExerciseStatsTabContent(
     exerciseSets: List<WorkoutSet>,
     bestE1rm: Double,
     heaviestWeight: Double,
-    topSet: WorkoutSet?
+    topSet: WorkoutSet?,
+    weightUnit: WeightUnit = WeightUnit.KG
 ) {
     Column(
         modifier = Modifier
@@ -568,14 +680,14 @@ private fun ExerciseStatsTabContent(
         ) {
             MetricTile(
                 label = "Best e1RM",
-                value = if (bestE1rm > 0.0) "${formatWeightKg(bestE1rm)} kg" else "—",
+                value = if (bestE1rm > 0.0) formatWeightWithUnit(bestE1rm, weightUnit) else "—",
                 icon = Icons.Rounded.EmojiEvents,
                 accentColor = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f)
             )
             MetricTile(
                 label = "Heaviest",
-                value = if (heaviestWeight > 0.0) "${formatWeightKg(heaviestWeight)} kg" else "—",
+                value = if (heaviestWeight > 0.0) formatWeightWithUnit(heaviestWeight, weightUnit) else "—",
                 icon = Icons.Rounded.FitnessCenter,
                 accentColor = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.weight(1f)
@@ -600,7 +712,7 @@ private fun ExerciseStatsTabContent(
                     )
                     if (topSet != null) {
                         Text(
-                            text = "Top set: ${formatWeightKg(topSet.weightKg)} kg × ${topSet.reps}",
+                            text = "Top set: ${formatWeightWithUnit(topSet.weightKg, weightUnit)} × ${topSet.reps}",
                             style = MaterialTheme.typography.bodySmall.copy(
                                 fontFeatureSettings = "tnum"
                             ),
@@ -608,7 +720,10 @@ private fun ExerciseStatsTabContent(
                         )
                     }
                 }
-                E1rmLineChart(sets = exerciseSets)
+                E1rmLineChart(
+                    sets = exerciseSets,
+                    weightUnit = weightUnit
+                )
             }
         }
     }

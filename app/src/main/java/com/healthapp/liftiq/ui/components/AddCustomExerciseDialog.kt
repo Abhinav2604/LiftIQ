@@ -24,12 +24,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.healthapp.liftiq.domain.model.Exercise
 import com.healthapp.liftiq.domain.model.MovementPattern
 import com.healthapp.liftiq.domain.model.MuscleGroup
 import com.healthapp.liftiq.domain.model.TargetMuscle
 
 /**
- * Form payload produced by [AddCustomExerciseDialog] when creating a custom exercise.
+ * Form payload produced by [AddCustomExerciseDialog] when creating a custom exercise or variation.
  */
 data class CustomExerciseDraft(
     val name: String,
@@ -37,11 +38,15 @@ data class CustomExerciseDraft(
     val equipment: String,
     val movementPattern: MovementPattern,
     val primaryTargets: List<TargetMuscle>,
-    val instructions: List<String> = emptyList()
+    val emphasis: String = "",
+    val instructions: List<String> = emptyList(),
+    val parentExerciseId: String? = null,
+    val variationLabel: String? = null
 )
 
 /**
- * Shared modal dialog for creating a custom exercise with optional step-by-step instructions.
+ * Shared modal dialog for creating a custom exercise or custom variation with optional emphasis
+ * and step-by-step instructions.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -49,30 +54,53 @@ fun AddCustomExerciseDialog(
     onDismiss: () -> Unit,
     onConfirm: (CustomExerciseDraft) -> Unit,
     initialName: String = "",
-    initialMuscleGroup: MuscleGroup = MuscleGroup.CHEST
+    initialMuscleGroup: MuscleGroup = MuscleGroup.CHEST,
+    parentExercise: Exercise? = null
 ) {
-    var name by rememberSaveable(initialName) { mutableStateOf(initialName) }
-    var equipment by rememberSaveable { mutableStateOf("") }
-    var instructionsText by rememberSaveable { mutableStateOf("") }
-    var selectedGroup by rememberSaveable(initialMuscleGroup) { mutableStateOf(initialMuscleGroup) }
-    var selectedPattern by rememberSaveable(initialMuscleGroup) {
-        mutableStateOf(
-            MovementPattern.complementsFor(initialMuscleGroup).firstOrNull() ?: MovementPattern.OTHER
-        )
-    }
-    var selectedTargets by remember { mutableStateOf<List<TargetMuscle>>(emptyList()) }
+    val parentKey = parentExercise?.id
+    val resolvedInitialGroup = parentExercise?.muscleGroup ?: initialMuscleGroup
+    val resolvedInitialPattern = parentExercise?.movementPattern
+        ?: MovementPattern.complementsFor(resolvedInitialGroup).firstOrNull()
+        ?: MovementPattern.OTHER
 
-    val availablePatterns = remember(selectedGroup) {
-        (MovementPattern.complementsFor(selectedGroup) + MovementPattern.OTHER).distinct()
+    var name by rememberSaveable(parentKey, initialName) { mutableStateOf(initialName) }
+    var equipment by rememberSaveable(parentKey) { mutableStateOf(parentExercise?.equipment.orEmpty()) }
+    var emphasisText by rememberSaveable(parentKey) { mutableStateOf("") }
+    var instructionsText by rememberSaveable(parentKey) { mutableStateOf("") }
+    var selectedGroup by rememberSaveable(parentKey, initialMuscleGroup) { mutableStateOf(resolvedInitialGroup) }
+    var selectedPattern by rememberSaveable(parentKey, initialMuscleGroup) { mutableStateOf(resolvedInitialPattern) }
+    var selectedTargets by remember(parentKey) {
+        mutableStateOf(parentExercise?.primaryTargets?.take(3).orEmpty())
+    }
+
+    val availablePatterns = remember(selectedGroup, parentExercise) {
+        val parentPattern = parentExercise?.movementPattern
+            ?.takeIf { selectedGroup == parentExercise.muscleGroup }
+        (MovementPattern.complementsFor(selectedGroup) + listOfNotNull(parentPattern) + MovementPattern.OTHER)
+            .distinct()
     }
     val availableTargets = remember(selectedGroup) {
         TargetMuscle.entries.filter { it.muscleGroup == selectedGroup }
     }
+    val trimmedName = name.trim()
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        title = { Text("Add Custom Exercise") },
+        title = {
+            if (parentExercise != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("New Variation")
+                    Text(
+                        text = "Variation of ${parentExercise.name}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                Text("Add Custom Exercise")
+            }
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -81,8 +109,29 @@ fun AddCustomExerciseDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Exercise Name") },
-                    placeholder = { Text("e.g., Meadow Row") },
+                    label = {
+                        Text(if (parentExercise != null) "Variation label" else "Exercise Name")
+                    },
+                    placeholder = {
+                        Text(
+                            if (parentExercise != null) {
+                                "e.g. MAG Grip, Single-Arm, Paused"
+                            } else {
+                                "e.g., Meadow Row"
+                            }
+                        )
+                    },
+                    supportingText = if (parentExercise != null && trimmedName.isNotEmpty()) {
+                        {
+                            Text(
+                                text = "Display name: ${parentExercise.name} ($trimmedName)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    } else {
+                        null
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -92,6 +141,15 @@ fun AddCustomExerciseDialog(
                     onValueChange = { equipment = it },
                     label = { Text("Equipment") },
                     placeholder = { Text("e.g., Dumbbell, Cable, Machine") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = emphasisText,
+                    onValueChange = { emphasisText = it },
+                    label = { Text("Muscle focus / emphasis (optional)") },
+                    placeholder = { Text("e.g. Lower-lat bias, shoulder-friendly grip") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -181,18 +239,26 @@ fun AddCustomExerciseDialog(
                         .map { it.trim() }
                         .filter { it.isNotEmpty() }
                         .toList()
+                    val resolvedName = if (parentExercise != null) {
+                        "${parentExercise.name} ($trimmedName)"
+                    } else {
+                        trimmedName
+                    }
                     onConfirm(
                         CustomExerciseDraft(
-                            name = name.trim(),
+                            name = resolvedName,
                             muscleGroup = selectedGroup,
                             equipment = equipment.trim(),
                             movementPattern = selectedPattern,
                             primaryTargets = selectedTargets,
-                            instructions = steps
+                            emphasis = emphasisText.trim(),
+                            instructions = steps,
+                            parentExerciseId = parentExercise?.id,
+                            variationLabel = if (parentExercise != null) trimmedName else null
                         )
                     )
                 },
-                enabled = name.trim().isNotEmpty(),
+                enabled = trimmedName.isNotEmpty(),
                 shape = CircleShape
             ) {
                 Text("Save")

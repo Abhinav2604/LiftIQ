@@ -20,5 +20,10 @@ data class Exercise(
     val secondaryTargets: List<TargetMuscle> = emptyList(),
     val emphasis: String = "",
     /** Brief, ordered how-to steps (setup → execution → key cue). Empty when unknown. */
-    val instructions: List<String> = emptyList()
-)
+    val instructions: List<String> = emptyList(),
+    val parentExerciseId: String? = null,
+    val variationLabel: String? = null
+) {
+    val isVariation: Boolean get() = parentExerciseId != null
+    val baseExerciseId: String get() = parentExerciseId ?: id
+}

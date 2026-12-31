@@ -74,19 +74,21 @@ import com.healthapp.liftiq.domain.model.MovementPattern
 import com.healthapp.liftiq.domain.model.MuscleGroup
 import com.healthapp.liftiq.domain.model.ProgressTimeframe
 import com.healthapp.liftiq.domain.model.ReadinessState
+import com.healthapp.liftiq.domain.model.WeightUnit
 import com.healthapp.liftiq.domain.model.WorkoutSession
 import com.healthapp.liftiq.domain.model.WorkoutSet
 import com.healthapp.liftiq.ui.components.ExerciseDetailSheet
 import com.healthapp.liftiq.ui.components.ExerciseDetailTab
 import com.healthapp.liftiq.ui.components.ExerciseIconThumb
+import com.healthapp.liftiq.ui.components.siblingVariationsFor
 import com.healthapp.liftiq.ui.components.LiftCard
 import com.healthapp.liftiq.ui.components.MetricTile
 import com.healthapp.liftiq.ui.components.MovementTag
 import com.healthapp.liftiq.ui.components.ReadinessBadge
 import com.healthapp.liftiq.ui.components.SectionLabel
 import com.healthapp.liftiq.ui.components.StatusPill
-import com.healthapp.liftiq.ui.components.formatOneDecimal
-import com.healthapp.liftiq.ui.components.formatWeightKg
+import com.healthapp.liftiq.ui.components.formatCompactVolume
+import com.healthapp.liftiq.ui.components.formatWeightWithUnit
 import com.healthapp.liftiq.ui.theme.LiftIqTheme
 import com.healthapp.liftiq.ui.theme.readinessColors
 import com.healthapp.liftiq.ui.viewmodel.LiftIqUiState
@@ -107,6 +109,7 @@ fun ProgressScreen(
     onStartWorkoutWithExercise: (Exercise) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val weightUnit = uiState.weightUnit
     var selectedTimeframeName by rememberSaveable { mutableStateOf(ProgressTimeframe.WEEK.name) }
     var selectedMuscleName by rememberSaveable { mutableStateOf<String?>(null) }
     var detailExercise by remember { mutableStateOf<Exercise?>(null) }
@@ -157,6 +160,7 @@ fun ProgressScreen(
         }
         MuscleGroupDrillDownContent(
             muscle = selectedMuscle,
+            weightUnit = weightUnit,
             selectedTimeframe = selectedTimeframe,
             onSelectTimeframe = { selectedTimeframeName = it.name },
             onBack = { selectedMuscleName = null },
@@ -168,11 +172,17 @@ fun ProgressScreen(
     }
 
     detailExercise?.let { exercise ->
+        val siblings = remember(exercise, uiState.exercises) {
+            siblingVariationsFor(exercise, uiState.exercises)
+        }
         ExerciseDetailSheet(
             exercise = exercise,
             allSets = uiState.allSets,
             completedWorkouts = uiState.completedWorkouts,
+            weightUnit = weightUnit,
             initialTab = ExerciseDetailTab.STATS,
+            siblingVariations = siblings,
+            onSelectVariation = { detailExercise = it },
             primaryActionLabel = "Start Quick Workout with This Exercise",
             onPrimaryAction = {
                 detailExercise = null
@@ -195,6 +205,7 @@ private fun ProgressOverviewContent(
     onSelectMuscle: (MuscleGroup) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val weightUnit = uiState.weightUnit
     val threshold = uiState.effectiveWeeklyJunkThreshold
     val totalVolumeKg = remember(filteredSets) {
         filteredSets.sumOf { it.weightKg * it.reps }
@@ -300,7 +311,7 @@ private fun ProgressOverviewContent(
                 )
                 MetricTile(
                     label = "Volume",
-                    value = formatProgressCompactVolume(totalVolumeKg),
+                    value = formatCompactVolume(totalVolumeKg, weightUnit),
                     icon = Icons.Rounded.FitnessCenter,
                     accentColor = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.weight(1f)
@@ -324,9 +335,9 @@ private fun ProgressOverviewContent(
                         text = when (selectedTimeframe) {
                             ProgressTimeframe.WEEK -> {
                                 if (uiState.recommendation.readinessState == ReadinessState.FATIGUED) {
-                                    "Last 7 days · Lowered $threshold-set limit while fatigued"
+                                    "Last 7 days · ${uiState.trainingGoal.shortLabel} goal · Lowered $threshold sets/wk cap while fatigued"
                                 } else {
-                                    "Last 7 days · $threshold-set junk-volume threshold"
+                                    "Last 7 days · ${uiState.trainingGoal.shortLabel} goal · $threshold sets/wk cap"
                                 }
                             }
                             ProgressTimeframe.MONTH -> "Last 30 days · 4 weekly buckets"
@@ -468,7 +479,7 @@ private fun ProgressOverviewContent(
                                     }
                                 )
                                 Text(
-                                    text = "${formatProgressCompactVolume(summary.volumeKg)} vol",
+                                    text = "${formatCompactVolume(summary.volumeKg, weightUnit)} vol",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontFeatureSettings = "tnum"
                                     ),
@@ -502,6 +513,7 @@ private fun ProgressOverviewContent(
 @Composable
 private fun MuscleGroupDrillDownContent(
     muscle: MuscleGroup,
+    weightUnit: WeightUnit,
     selectedTimeframe: ProgressTimeframe,
     onSelectTimeframe: (ProgressTimeframe) -> Unit,
     onBack: () -> Unit,
@@ -645,7 +657,7 @@ private fun MuscleGroupDrillDownContent(
                         )
                         SummaryStat(
                             label = "Volume",
-                            value = formatProgressCompactVolume(totalMuscleVolumeKg)
+                            value = formatCompactVolume(totalMuscleVolumeKg, weightUnit)
                         )
                         SummaryStat(
                             label = "Exercises",
@@ -792,7 +804,7 @@ private fun MuscleGroupDrillDownContent(
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = "Best: ${formatWeightKg(item.bestSet.weightKg)} kg × ${item.bestSet.reps}",
+                                    text = "Best: ${formatWeightWithUnit(item.bestSet.weightKg, weightUnit)} × ${item.bestSet.reps}",
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         fontFeatureSettings = "tnum"
                                     ),
@@ -800,7 +812,7 @@ private fun MuscleGroupDrillDownContent(
                                 )
                                 Text(
                                     text = if (item.bestE1rm > 0.0) {
-                                        "e1RM: ${formatWeightKg(item.bestE1rm)} kg"
+                                        "e1RM: ${formatWeightWithUnit(item.bestE1rm, weightUnit)}"
                                     } else {
                                         "e1RM: —"
                                     },
@@ -1181,15 +1193,6 @@ private fun buildDistributionBuckets(
                 )
             }
         }
-    }
-}
-
-private fun formatProgressCompactVolume(volumeKg: Double): String {
-    val safe = if (volumeKg.isFinite()) volumeKg.coerceAtLeast(0.0) else 0.0
-    return if (safe >= 1000.0) {
-        "${formatOneDecimal(safe / 1000.0)}t"
-    } else {
-        "${safe.roundToInt()} kg"
     }
 }
 

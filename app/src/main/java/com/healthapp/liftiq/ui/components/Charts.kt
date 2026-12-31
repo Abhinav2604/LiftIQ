@@ -51,6 +51,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.healthapp.liftiq.domain.model.MuscleGroup
+import com.healthapp.liftiq.domain.model.WeightUnit
 import com.healthapp.liftiq.domain.model.WorkoutSet
 import com.healthapp.liftiq.ui.theme.LiftIqTheme
 import com.healthapp.liftiq.ui.theme.readinessColors
@@ -83,7 +84,8 @@ private data class CachedVolumeBar(
 @Composable
 fun E1rmLineChart(
     sets: List<WorkoutSet>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    weightUnit: WeightUnit = WeightUnit.KG
 ) {
     val orderedPoints = remember(sets) {
         sets
@@ -147,9 +149,9 @@ fun E1rmLineChart(
         )
     }
 
-    val bounds = remember(orderedPoints) {
-        val rawMin = orderedPoints.minOf { it.estimatedOneRepMax }
-        val rawMax = orderedPoints.maxOf { it.estimatedOneRepMax }
+    val bounds = remember(orderedPoints, weightUnit) {
+        val rawMin = orderedPoints.minOf { weightUnit.fromKg(it.estimatedOneRepMax) }
+        val rawMax = orderedPoints.maxOf { weightUnit.fromKg(it.estimatedOneRepMax) }
         val rawSpread = rawMax - rawMin
         val spread = if (rawSpread.isFinite()) rawSpread.coerceAtLeast(5.0) else 5.0
         val yMin = floor((rawMin - spread * 0.25).coerceAtLeast(0.0) / 5.0) * 5.0
@@ -161,9 +163,9 @@ fun E1rmLineChart(
     val yMin = bounds.first
     val yRange = bounds.second
     val best = bounds.third
-    val latest = orderedPoints.last().estimatedOneRepMax
-    val chartDescription = remember(orderedPoints.size, latest, best) {
-        "Estimated 1RM progression across ${orderedPoints.size} sets. Latest ${formatWeightKg(latest)} kg, best ${formatWeightKg(best)} kg."
+    val latest = weightUnit.fromKg(orderedPoints.last().estimatedOneRepMax)
+    val chartDescription = remember(orderedPoints.size, latest, best, weightUnit) {
+        "Estimated 1RM progression across ${orderedPoints.size} sets. Latest ${formatDisplayNumber(latest)} ${weightUnit.symbol}, best ${formatDisplayNumber(best)} ${weightUnit.symbol}."
     }
 
     val revealProgress = remember { Animatable(0f) }
@@ -204,7 +206,7 @@ fun E1rmLineChart(
                     val y = topPad + plotHeight * (1f - fraction)
                     val tickVal = yMin + yRange * fraction
                     val labelLayout = textMeasurer.measure(
-                        text = formatWeightKg(tickVal),
+                        text = formatDisplayNumber(tickVal),
                         style = labelStyle
                     )
                     ChartGridLine(
@@ -224,7 +226,7 @@ fun E1rmLineChart(
                     } else {
                         leftPad + plotWidth * (index.toFloat() / (orderedPoints.size - 1).toFloat())
                     }
-                    val normalizedRaw = (set.estimatedOneRepMax - yMin) / yRange
+                    val normalizedRaw = (weightUnit.fromKg(set.estimatedOneRepMax) - yMin) / yRange
                     val normalizedY = if (normalizedRaw.isFinite()) {
                         normalizedRaw.toFloat().coerceIn(0f, 1f)
                     } else {

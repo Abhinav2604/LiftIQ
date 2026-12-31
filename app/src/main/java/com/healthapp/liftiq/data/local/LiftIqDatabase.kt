@@ -28,7 +28,7 @@ import com.healthapp.liftiq.domain.catalog.StarterExercises
         RoutineEntity::class,
         RoutineExerciseEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class LiftIqDatabase : RoomDatabase() {
@@ -42,7 +42,7 @@ abstract class LiftIqDatabase : RoomDatabase() {
         private const val DATABASE_NAME = "liftiq.db"
         private const val DB_META_PREFS = "liftiq_db_meta"
         private const val KEY_SEEDED_CATALOG_VERSION = "seeded_catalog_version"
-        const val CATALOG_VERSION = 2
+        const val CATALOG_VERSION = 3
 
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -92,6 +92,13 @@ abstract class LiftIqDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE exercises ADD COLUMN parentExerciseId TEXT")
+                db.execSQL("ALTER TABLE exercises ADD COLUMN variationLabel TEXT")
+            }
+        }
+
         @Volatile
         private var instance: LiftIqDatabase? = null
 
@@ -103,7 +110,7 @@ abstract class LiftIqDatabase : RoomDatabase() {
         private fun buildDatabase(context: Context): LiftIqDatabase {
             val metaPrefs = context.getSharedPreferences(DB_META_PREFS, Context.MODE_PRIVATE)
             return Room.databaseBuilder(context, LiftIqDatabase::class.java, DATABASE_NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .addCallback(
                     object : Callback() {
                         // Seeds on first launch, when CATALOG_VERSION bumps, or if starter rows are missing.
@@ -136,6 +143,8 @@ abstract class LiftIqDatabase : RoomDatabase() {
                     val primaryCsv = exercise.primaryTargets.joinToString(",") { it.name }
                     val secondaryCsv = exercise.secondaryTargets.joinToString(",") { it.name }
                     val instructionsText = ExerciseEntity.encodeInstructions(exercise.instructions)
+                    val parentId = exercise.parentExerciseId?.trim()?.ifEmpty { null }
+                    val varLabel = exercise.variationLabel?.trim()?.ifEmpty { null }
 
                     val insertValues = ContentValues().apply {
                         put("id", exercise.id)
@@ -148,6 +157,8 @@ abstract class LiftIqDatabase : RoomDatabase() {
                         put("secondaryTargets", secondaryCsv)
                         put("emphasis", exercise.emphasis)
                         put("instructions", instructionsText)
+                        if (parentId != null) put("parentExerciseId", parentId) else putNull("parentExerciseId")
+                        if (varLabel != null) put("variationLabel", varLabel) else putNull("variationLabel")
                     }
                     db.insert("exercises", SQLiteDatabase.CONFLICT_IGNORE, insertValues)
 
@@ -161,6 +172,8 @@ abstract class LiftIqDatabase : RoomDatabase() {
                         put("secondaryTargets", secondaryCsv)
                         put("emphasis", exercise.emphasis)
                         put("instructions", instructionsText)
+                        if (parentId != null) put("parentExerciseId", parentId) else putNull("parentExerciseId")
+                        if (varLabel != null) put("variationLabel", varLabel) else putNull("variationLabel")
                     }
                     db.update(
                         "exercises",

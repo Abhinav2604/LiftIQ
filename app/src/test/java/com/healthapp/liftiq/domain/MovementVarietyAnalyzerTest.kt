@@ -249,4 +249,115 @@ class MovementVarietyAnalyzerTest {
         )
         assertEquals("Similar to Decline Bench Press", declineWarnings["chest_dips"])
     }
+
+    @Test
+    fun parentAndVariation_flagOverlap() {
+        val overlaps = analyzer.findOverlaps(
+            plan = listOf(ex("lat_pulldown"), ex("lat_pulldown_wide_grip")),
+            library = library
+        )
+        assertEquals(1, overlaps.size)
+        val overlap = overlaps.first()
+        assertEquals(MovementPattern.VERTICAL_PULL, overlap.pattern)
+        assertEquals(setOf("lat_pulldown", "lat_pulldown_wide_grip"), overlap.exercises.map { it.id }.toSet())
+    }
+
+    @Test
+    fun siblingVariations_flagOverlap() {
+        val overlaps = analyzer.findOverlaps(
+            plan = listOf(ex("lat_pulldown_wide_grip"), ex("lat_pulldown_neutral_grip")),
+            library = library
+        )
+        assertEquals(1, overlaps.size)
+        val overlap = overlaps.first()
+        assertEquals(MovementPattern.VERTICAL_PULL, overlap.pattern)
+        assertEquals(
+            setOf("lat_pulldown_wide_grip", "lat_pulldown_neutral_grip"),
+            overlap.exercises.map { it.id }.toSet()
+        )
+    }
+
+    @Test
+    fun otherPatternCustomSiblingVariations_flagOverlap() {
+        val varA = Exercise(
+            id = "custom_carry_a",
+            name = "Custom Carry (Heavy)",
+            muscleGroup = MuscleGroup.BACK,
+            equipment = "Trap Bar",
+            isCustom = true,
+            movementPattern = MovementPattern.OTHER,
+            parentExerciseId = "custom_carry_base",
+            variationLabel = "Heavy"
+        )
+        val varB = Exercise(
+            id = "custom_carry_b",
+            name = "Custom Carry (Single-Arm)",
+            muscleGroup = MuscleGroup.BACK,
+            equipment = "Kettlebell",
+            isCustom = true,
+            movementPattern = MovementPattern.OTHER,
+            parentExerciseId = "custom_carry_base",
+            variationLabel = "Single-Arm"
+        )
+
+        val overlaps = analyzer.findOverlaps(
+            plan = listOf(varA, varB),
+            library = library + varA + varB
+        )
+        assertEquals(1, overlaps.size)
+        assertEquals(MovementPattern.OTHER, overlaps.first().pattern)
+        assertEquals(setOf("custom_carry_a", "custom_carry_b"), overlaps.first().exercises.map { it.id }.toSet())
+
+        val warnings = analyzer.overlapWarningsFor(listOf(varA), listOf(varB))
+        assertEquals("Similar to Custom Carry (Heavy)", warnings["custom_carry_b"])
+    }
+
+    @Test
+    fun complementaryPairs_stillHaveNoOverlapWithVariations() {
+        val complementaryWithVariations = listOf(
+            "back_squat" to "leg_press_high_wide",
+            "overhead_triceps_extension" to "triceps_pushdown_rope"
+        )
+        complementaryWithVariations.forEach { (firstId, secondId) ->
+            val overlaps = analyzer.findOverlaps(listOf(ex(firstId), ex(secondId)), library)
+            assertTrue(
+                "Expected no overlap between $firstId and $secondId, got $overlaps",
+                overlaps.isEmpty()
+            )
+        }
+
+        val legWarnings = analyzer.overlapWarningsFor(listOf(ex("back_squat")), library)
+        assertNull(legWarnings["leg_press_high_wide"])
+        val armWarnings = analyzer.overlapWarningsFor(listOf(ex("overhead_triceps_extension")), library)
+        assertNull(armWarnings["triceps_pushdown_rope"])
+    }
+
+    @Test
+    fun overlapSuggestions_excludePlanSiblingVariationsAndPreferCanonicalBaseExercises() {
+        val overlaps = analyzer.findOverlaps(
+            plan = listOf(ex("barbell_row"), ex("chest_supported_row")),
+            library = library
+        )
+        assertEquals(1, overlaps.size)
+        val suggested = overlaps.first().suggestedExercises
+        assertTrue(suggested.isNotEmpty())
+        assertTrue(
+            "Expected canonical base exercises in suggestions, got ${suggested.map { it.id }}",
+            suggested.all { !it.isVariation }
+        )
+
+        // When a variation of lat_pulldown is already in the plan, neither lat_pulldown nor its siblings
+        // may appear in suggestions, and VERTICAL_PULL counts as covered.
+        val withPulldownVariation = analyzer.findOverlaps(
+            plan = listOf(ex("barbell_row"), ex("chest_supported_row"), ex("lat_pulldown_wide_grip")),
+            library = library
+        )
+        assertEquals(1, withPulldownVariation.size)
+        val suggestionsWithVariationInPlan = withPulldownVariation.first().suggestedExercises
+        assertFalse(MovementPattern.VERTICAL_PULL in withPulldownVariation.first().suggestedPatterns)
+        assertTrue(suggestionsWithVariationInPlan.none { it.baseExerciseId == "lat_pulldown" })
+        assertTrue(suggestionsWithVariationInPlan.none { it.baseExerciseId == "barbell_row" })
+        assertTrue(suggestionsWithVariationInPlan.none { it.baseExerciseId == "chest_supported_row" })
+        assertTrue(suggestionsWithVariationInPlan.all { !it.isVariation })
+    }
 }

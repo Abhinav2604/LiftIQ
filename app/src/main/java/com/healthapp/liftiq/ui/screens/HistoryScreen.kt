@@ -55,28 +55,30 @@ import com.healthapp.liftiq.domain.GymAttendanceCalculator
 import com.healthapp.liftiq.domain.catalog.StarterExercises
 import com.healthapp.liftiq.domain.model.CompletedWorkout
 import com.healthapp.liftiq.domain.model.Exercise
+import com.healthapp.liftiq.domain.model.WeightUnit
 import com.healthapp.liftiq.domain.model.WorkoutSession
 import com.healthapp.liftiq.domain.model.WorkoutSet
 import com.healthapp.liftiq.ui.components.ExerciseDetailSheet
 import com.healthapp.liftiq.ui.components.ExerciseDetailTab
+import com.healthapp.liftiq.ui.components.siblingVariationsFor
 import com.healthapp.liftiq.ui.components.GymAttendanceCalendarSheet
 import com.healthapp.liftiq.ui.components.LiftCard
 import com.healthapp.liftiq.ui.components.MetricTile
 import com.healthapp.liftiq.ui.components.StatusPill
 import com.healthapp.liftiq.ui.components.WeeklyStreakCard
+import com.healthapp.liftiq.ui.components.formatCompactVolume
+import com.healthapp.liftiq.ui.components.formatFullVolume
 import com.healthapp.liftiq.ui.components.formatOneDecimal
-import com.healthapp.liftiq.ui.components.formatWeightKg
+import com.healthapp.liftiq.ui.components.formatWeightWithUnit
 import com.healthapp.liftiq.ui.theme.LiftIqTheme
 import com.healthapp.liftiq.ui.theme.readinessColors
 import com.healthapp.liftiq.ui.viewmodel.LiftIqUiState
-import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.WeekFields
 import java.util.Date
 import java.util.Locale
-import kotlin.math.roundToInt
 
 private const val HISTORY_DAY_MS = 86_400_000L
 
@@ -87,6 +89,7 @@ fun HistoryScreen(
     onDeleteSession: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val weightUnit = uiState.weightUnit
     val exerciseById = remember(uiState.exercises) {
         uiState.exercises.associateBy { it.id }
     }
@@ -179,7 +182,7 @@ fun HistoryScreen(
                 )
                 MetricTile(
                     label = "7d Volume",
-                    value = formatCompactVolumeKg(recentSummary.sevenDayVolumeKg),
+                    value = formatCompactVolume(recentSummary.sevenDayVolumeKg, weightUnit),
                     icon = Icons.Rounded.FitnessCenter,
                     accentColor = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.weight(1f)
@@ -251,6 +254,7 @@ fun HistoryScreen(
                 }
                 HistoryWorkoutCard(
                     workout = workout,
+                    weightUnit = weightUnit,
                     formattedDate = formattedDate,
                     groupedExercises = groupedExercises,
                     exerciseById = exerciseById,
@@ -277,6 +281,7 @@ fun HistoryScreen(
         }
         WorkoutDetailBottomSheet(
             workout = selectedWorkout,
+            weightUnit = weightUnit,
             formattedDate = formattedDate,
             groupedExercises = groupedExercises,
             exerciseById = exerciseById,
@@ -338,11 +343,17 @@ fun HistoryScreen(
     }
 
     detailExercise?.let { exercise ->
+        val siblings = remember(exercise, uiState.exercises) {
+            siblingVariationsFor(exercise, uiState.exercises)
+        }
         ExerciseDetailSheet(
             exercise = exercise,
             allSets = uiState.allSets,
             completedWorkouts = uiState.completedWorkouts,
+            weightUnit = weightUnit,
             initialTab = ExerciseDetailTab.HISTORY,
+            siblingVariations = siblings,
+            onSelectVariation = { detailExercise = it },
             onDismiss = { detailExercise = null }
         )
     }
@@ -350,6 +361,7 @@ fun HistoryScreen(
     if (showCalendarSheet) {
         GymAttendanceCalendarSheet(
             summary = attendanceSummary,
+            weightUnit = weightUnit,
             onSelectWorkout = { id ->
                 showCalendarSheet = false
                 selectedWorkoutId = id
@@ -362,6 +374,7 @@ fun HistoryScreen(
 @Composable
 private fun HistoryWorkoutCard(
     workout: CompletedWorkout,
+    weightUnit: WeightUnit,
     formattedDate: String,
     groupedExercises: List<Map.Entry<String, List<WorkoutSet>>>,
     exerciseById: Map<String, Exercise>,
@@ -419,7 +432,7 @@ private fun HistoryWorkoutCard(
                 )
                 WorkoutMetaChip(
                     icon = Icons.Rounded.FitnessCenter,
-                    text = formatFullVolumeKg(workout.totalVolumeKg)
+                    text = formatFullVolume(workout.totalVolumeKg, weightUnit)
                 )
                 val setUnit = if (workout.totalSets == 1) "set" else "sets"
                 Text(
@@ -462,7 +475,7 @@ private fun HistoryWorkoutCard(
                             )
                             if (bestSet != null) {
                                 Text(
-                                    text = "${formatWeightKg(bestSet.weightKg)} kg × ${bestSet.reps}",
+                                    text = "${formatWeightWithUnit(bestSet.weightKg, weightUnit)} × ${bestSet.reps}",
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontFeatureSettings = "tnum"
                                     ),
@@ -497,6 +510,7 @@ private fun HistoryWorkoutCard(
 @Composable
 private fun WorkoutDetailBottomSheet(
     workout: CompletedWorkout,
+    weightUnit: WeightUnit,
     formattedDate: String,
     groupedExercises: List<Map.Entry<String, List<WorkoutSet>>>,
     exerciseById: Map<String, Exercise>,
@@ -568,7 +582,7 @@ private fun WorkoutDetailBottomSheet(
                     icon = Icons.Rounded.Schedule
                 )
                 StatusPill(
-                    label = formatFullVolumeKg(workout.totalVolumeKg),
+                    label = formatFullVolume(workout.totalVolumeKg, weightUnit),
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     icon = Icons.Rounded.FitnessCenter
@@ -649,7 +663,7 @@ private fun WorkoutDetailBottomSheet(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = "${sets.size} ${if (sets.size == 1) "set" else "sets"} · ${formatFullVolumeKg(exerciseVolumeKg)}",
+                                                text = "${sets.size} ${if (sets.size == 1) "set" else "sets"} · ${formatFullVolume(exerciseVolumeKg, weightUnit)}",
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontFeatureSettings = "tnum"
                                                 ),
@@ -696,7 +710,7 @@ private fun WorkoutDetailBottomSheet(
                                             ""
                                         }
                                         Text(
-                                            text = "Set ${index + 1} · ${formatWeightKg(set.weightKg)} kg × ${set.reps}$rpePart",
+                                            text = "Set ${index + 1} · ${formatWeightWithUnit(set.weightKg, weightUnit)} × ${set.reps}$rpePart",
                                             style = MaterialTheme.typography.bodySmall.copy(
                                                 fontFeatureSettings = "tnum"
                                             ),
@@ -800,20 +814,6 @@ private fun formatWorkoutDuration(durationMs: Long): String {
             val minutes = totalMinutes % 60
             String.format(Locale.getDefault(), "%dh %02dm", hours, minutes)
         }
-    }
-}
-
-private fun formatFullVolumeKg(volumeKg: Double): String {
-    val safe = if (volumeKg.isFinite()) volumeKg.coerceAtLeast(0.0).roundToInt() else 0
-    return "${NumberFormat.getIntegerInstance(Locale.getDefault()).format(safe)} kg"
-}
-
-private fun formatCompactVolumeKg(volumeKg: Double): String {
-    val safe = if (volumeKg.isFinite()) volumeKg.coerceAtLeast(0.0) else 0.0
-    return if (safe >= 1000.0) {
-        "${formatOneDecimal(safe / 1000.0)}t"
-    } else {
-        "${safe.roundToInt()} kg"
     }
 }
 

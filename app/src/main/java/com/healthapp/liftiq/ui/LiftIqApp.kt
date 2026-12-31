@@ -73,10 +73,11 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.healthapp.liftiq.data.health.AndroidHealthConnectDataSource
 import com.healthapp.liftiq.data.timer.RestTimerState
+import com.healthapp.liftiq.domain.model.WeightUnit
 import com.healthapp.liftiq.ui.components.ImportBackupModeDialog
 import com.healthapp.liftiq.ui.components.StatusPill
 import com.healthapp.liftiq.ui.components.formatDurationMmSs
-import com.healthapp.liftiq.ui.components.formatWeightKg
+import com.healthapp.liftiq.ui.components.formatWeightWithUnit
 import com.healthapp.liftiq.ui.screens.HealthAiScreen
 import com.healthapp.liftiq.ui.screens.HistoryScreen
 import com.healthapp.liftiq.ui.screens.ProgressScreen
@@ -113,7 +114,7 @@ enum class LiftIqDestination(
     HEALTH_AI(
         route = "health_ai",
         label = "Health & AI",
-        subtitle = "Recovery, Gemini Nano & Themes",
+        subtitle = "Recovery, Units, Goal & AI",
         icon = Icons.Rounded.AutoAwesome
     )
 }
@@ -277,6 +278,7 @@ fun LiftIqApp(
                             } else {
                                 lastTotalVolumeKg
                             },
+                            weightUnit = uiState.weightUnit,
                             onResume = {
                                 currentDestination = LiftIqDestination.WORKOUT
                                 viewModel.setActiveWorkoutMinimized(false)
@@ -357,10 +359,14 @@ fun LiftIqApp(
                                         equipment = draft.equipment,
                                         movementPattern = draft.movementPattern,
                                         primaryTargets = draft.primaryTargets,
+                                        emphasis = draft.emphasis,
                                         instructions = draft.instructions,
+                                        parentExerciseId = draft.parentExerciseId,
+                                        variationLabel = draft.variationLabel,
                                         onCreated = onCreated
                                     )
                                 },
+                                onSelectTrainingGoal = viewModel::setTrainingGoal,
                                 onOpenHealthTab = {
                                     currentDestination = LiftIqDestination.HEALTH_AI
                                 }
@@ -403,6 +409,8 @@ fun LiftIqApp(
                                 onSyncHealthConnect = { viewModel.syncHealthConnect(force = true) },
                                 onOpenPrivacyPolicy = onOpenPrivacyPolicy,
                                 onSelectPalette = viewModel::setPalette,
+                                onSelectWeightUnit = viewModel::setWeightUnit,
+                                onSelectTrainingGoal = viewModel::setTrainingGoal,
                                 onApplyManualRecovery = viewModel::applyManualRecovery,
                                 onClearManualRecovery = viewModel::clearManualRecovery,
                                 onCheckCoachStatus = viewModel::checkCoachStatus,
@@ -450,6 +458,7 @@ private fun MinimizedActiveWorkoutBar(
     sessionTitle: String,
     setCount: Int,
     totalVolumeKg: Double,
+    weightUnit: WeightUnit,
     onResume: () -> Unit
 ) {
     val pulseTransition = rememberInfiniteTransition(label = "ActiveWorkoutDotPulse")
@@ -462,7 +471,6 @@ private fun MinimizedActiveWorkoutBar(
         ),
         label = "ActiveWorkoutDotAlpha"
     )
-    val totalVol = formatWeightKg(totalVolumeKg)
 
     Column {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -499,7 +507,7 @@ private fun MinimizedActiveWorkoutBar(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "$setCount sets · $totalVol kg",
+                        text = "$setCount sets · ${formatWeightWithUnit(totalVolumeKg, weightUnit)}",
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontFeatureSettings = "tnum"
                         ),

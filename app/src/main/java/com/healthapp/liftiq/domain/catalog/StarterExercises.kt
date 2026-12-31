@@ -184,6 +184,133 @@ object StarterExercises {
                 "Don't lean back to force the weight up — keep your ribcage stacked over your hips."
             )
         ),
+        // Chest variations (7)
+        exercise(
+            id = "bench_press_wide_grip",
+            name = "Bench Press (Wide Grip)",
+            group = MuscleGroup.CHEST,
+            equipment = "Barbell",
+            pattern = MovementPattern.HORIZONTAL_PUSH,
+            primary = listOf(TargetMuscle.MID_CHEST),
+            secondary = listOf(TargetMuscle.FRONT_DELTS, TargetMuscle.TRICEPS),
+            emphasis = "More chest stretch, shorter lockout, less triceps",
+            instructions = listOf(
+                "Lie flat with shoulder blades retracted and grip wider than usual, keeping wrists stacked.",
+                "Lower the bar steadily to your mid-chest while controlling shoulder flare.",
+                "Press smoothly back up over your shoulders without bouncing off your chest.",
+                "Narrow your grip slightly if you feel pinching across the front of your shoulders."
+            ),
+            parentExerciseId = "bench_press",
+            variationLabel = "Wide Grip"
+        ),
+        exercise(
+            id = "bench_press_paused",
+            name = "Bench Press (Paused)",
+            group = MuscleGroup.CHEST,
+            equipment = "Barbell",
+            pattern = MovementPattern.HORIZONTAL_PUSH,
+            primary = listOf(TargetMuscle.MID_CHEST),
+            secondary = listOf(TargetMuscle.FRONT_DELTS, TargetMuscle.TRICEPS),
+            emphasis = "Mid-chest strength with zero chest bounce",
+            instructions = listOf(
+                "Set up like a standard bench press with feet planted and upper back tight.",
+                "Lower the bar smoothly to your chest and hold it motionless for a clear one-second pause.",
+                "Stay braced under the bar during the pause, then drive sharply back up to lockout.",
+                "Don't sink the bar into your ribs or let your elbows drift out at the bottom."
+            ),
+            parentExerciseId = "bench_press",
+            variationLabel = "Paused"
+        ),
+        exercise(
+            id = "cable_fly_high_to_low",
+            name = "Cable Fly (High-to-Low)",
+            group = MuscleGroup.CHEST,
+            equipment = "Cable",
+            pattern = MovementPattern.CHEST_FLY,
+            primary = listOf(TargetMuscle.LOWER_CHEST),
+            secondary = listOf(TargetMuscle.MID_CHEST, TargetMuscle.FRONT_DELTS),
+            emphasis = "Lower-chest bias on a downward hugging arc",
+            instructions = listOf(
+                "Set both pulleys above head height, grab the handles, and step forward into a split stance.",
+                "Lean forward slightly and sweep your hands downward and together in front of your hips.",
+                "Squeeze your lower chest for a beat, then open back up smoothly to a deep stretch.",
+                "Keep a fixed soft bend in your elbows so the move stays a fly, not a press."
+            ),
+            parentExerciseId = "cable_fly",
+            variationLabel = "High-to-Low"
+        ),
+        exercise(
+            id = "cable_fly_low_to_high",
+            name = "Cable Fly (Low-to-High)",
+            group = MuscleGroup.CHEST,
+            equipment = "Cable",
+            pattern = MovementPattern.CHEST_FLY,
+            primary = listOf(TargetMuscle.UPPER_CHEST),
+            secondary = listOf(TargetMuscle.MID_CHEST, TargetMuscle.FRONT_DELTS),
+            emphasis = "Upper-chest bias along an upward scooping arc",
+            instructions = listOf(
+                "Set both pulleys near the bottom, hold the handles, and step forward with chest tall.",
+                "With softly bent elbows, scoop your hands up and together in front of your upper chest.",
+                "Pause briefly in the squeeze, then lower slowly back down until your chest stretches.",
+                "Avoid shrugging your shoulders toward your ears as your hands rise."
+            ),
+            parentExerciseId = "cable_fly",
+            variationLabel = "Low-to-High"
+        ),
+        exercise(
+            id = "push_up_wide",
+            name = "Push-Up (Wide)",
+            group = MuscleGroup.CHEST,
+            equipment = "Bodyweight",
+            pattern = MovementPattern.HORIZONTAL_PUSH,
+            primary = listOf(TargetMuscle.MID_CHEST),
+            secondary = listOf(TargetMuscle.FRONT_DELTS, TargetMuscle.TRICEPS, TargetMuscle.ABS),
+            emphasis = "Wider hands shift effort toward chest, off triceps",
+            instructions = listOf(
+                "Place hands noticeably wider than shoulder width and brace abs and glutes into a straight line.",
+                "Lower your chest smoothly toward the floor with forearms staying mostly vertical.",
+                "Press back up until your arms extend while keeping your hips level.",
+                "Don't flare elbows straight out if it causes front-shoulder discomfort."
+            ),
+            parentExerciseId = "push_up",
+            variationLabel = "Wide"
+        ),
+        exercise(
+            id = "push_up_diamond",
+            name = "Push-Up (Diamond)",
+            group = MuscleGroup.CHEST,
+            equipment = "Bodyweight",
+            pattern = MovementPattern.HORIZONTAL_PUSH,
+            primary = listOf(TargetMuscle.MID_CHEST, TargetMuscle.TRICEPS),
+            secondary = listOf(TargetMuscle.FRONT_DELTS, TargetMuscle.ABS),
+            emphasis = "Narrow hands bias triceps and inner-range press",
+            instructions = listOf(
+                "Set hands close beneath your sternum with thumbs and index fingers near each other.",
+                "Keep your body rigid as you lower your chest toward your hands with elbows tucked.",
+                "Press powerfully straight back up through your palms to full elbow lockout.",
+                "Shift hands slightly wider if a tight diamond irritates your wrists."
+            ),
+            parentExerciseId = "push_up",
+            variationLabel = "Diamond"
+        ),
+        exercise(
+            id = "push_up_decline",
+            name = "Push-Up (Decline)",
+            group = MuscleGroup.CHEST,
+            equipment = "Bodyweight",
+            pattern = MovementPattern.HORIZONTAL_PUSH,
+            primary = listOf(TargetMuscle.UPPER_CHEST),
+            secondary = listOf(TargetMuscle.FRONT_DELTS, TargetMuscle.TRICEPS, TargetMuscle.ABS),
+            emphasis = "Feet elevated biases upper chest and front delts",
+            instructions = listOf(
+                "Elevate your feet on a bench with hands set just outside shoulder width on the floor.",
+                "Brace your abs tight so your lower back doesn't sag under the steeper angle.",
+                "Lower your upper chest smoothly toward the floor, then press back up to lockout.",
+                "Keep your neck neutral instead of craning your chin forward to reach the floor."
+            ),
+            parentExerciseId = "push_up",
+            variationLabel = "Decline"
+        ),
         // endregion
 
         // region Back (13)
@@ -394,6 +521,313 @@ object StarterExercises {
                 "Squeeze glutes and raise back up until your torso aligns straight with your legs.",
                 "Avoid arching past a straight line at the top — focus on hip extension, not low-back crunching."
             )
+        ),
+        // Back variations (17)
+        exercise(
+            id = "lat_pulldown_wide_grip",
+            name = "Lat Pulldown (Wide Grip)",
+            group = MuscleGroup.BACK,
+            equipment = "Cable",
+            pattern = MovementPattern.VERTICAL_PULL,
+            primary = listOf(TargetMuscle.LATS),
+            secondary = listOf(TargetMuscle.UPPER_BACK, TargetMuscle.BICEPS),
+            emphasis = "Wider overhand grip biases upper lats & upper back",
+            instructions = listOf(
+                "Lock thighs under the pad and take an overhand grip wider than shoulder width.",
+                "Lean back slightly and pull the bar to your upper chest by driving elbows down.",
+                "Control the bar all the way back up to a full overhead stretch.",
+                "Avoid pulling behind your neck or swinging backward to move heavier weight."
+            ),
+            parentExerciseId = "lat_pulldown",
+            variationLabel = "Wide Grip"
+        ),
+        exercise(
+            id = "lat_pulldown_close_v_bar",
+            name = "Lat Pulldown (Close / V-Bar)",
+            group = MuscleGroup.BACK,
+            equipment = "Cable",
+            pattern = MovementPattern.VERTICAL_PULL,
+            primary = listOf(TargetMuscle.LATS),
+            secondary = listOf(TargetMuscle.BICEPS, TargetMuscle.UPPER_BACK),
+            emphasis = "Tighter shoulder extension with strong mid-lat drive",
+            instructions = listOf(
+                "Attach a close neutral V-bar, lock knees under the pad, and sit tall with chest lifted.",
+                "Pull the handle to your upper chest while driving elbows straight down beside your ribs.",
+                "Pause briefly in the squeeze, then extend arms smoothly up to a deep lat stretch.",
+                "Keep your torso steady rather than leaning far back into a row."
+            ),
+            parentExerciseId = "lat_pulldown",
+            variationLabel = "Close / V-Bar"
+        ),
+        exercise(
+            id = "lat_pulldown_neutral_grip",
+            name = "Lat Pulldown (Neutral Grip)",
+            group = MuscleGroup.BACK,
+            equipment = "Cable",
+            pattern = MovementPattern.VERTICAL_PULL,
+            primary = listOf(TargetMuscle.LATS),
+            secondary = listOf(TargetMuscle.BICEPS, TargetMuscle.UPPER_BACK),
+            emphasis = "Palms-in grip for shoulder-friendly lat focus",
+            instructions = listOf(
+                "Attach a shoulder-width neutral handle and secure your thighs snugly under the pad.",
+                "Pull smoothly to your upper chest while tucking elbows down toward your hips.",
+                "Hold the contraction briefly, then control the return until arms fully straighten.",
+                "Avoid shrugging your shoulders up as the stack pulls overhead."
+            ),
+            parentExerciseId = "lat_pulldown",
+            variationLabel = "Neutral Grip"
+        ),
+        exercise(
+            id = "lat_pulldown_underhand",
+            name = "Lat Pulldown (Underhand)",
+            group = MuscleGroup.BACK,
+            equipment = "Cable",
+            pattern = MovementPattern.VERTICAL_PULL,
+            primary = listOf(TargetMuscle.LATS, TargetMuscle.BICEPS),
+            secondary = listOf(TargetMuscle.UPPER_BACK),
+            emphasis = "Supinated grip adds biceps help & lower-lat pull",
+            instructions = listOf(
+                "Take a shoulder-width palms-up grip on the straight bar and brace thighs under the pad.",
+                "Keep elbows tucked in front of you as you pull the bar smoothly to your upper chest.",
+                "Pause at the bottom squeeze, then lengthen arms slowly to a controlled stretch.",
+                "Don't heave backward with momentum — let your lats and elbows lead the pull."
+            ),
+            parentExerciseId = "lat_pulldown",
+            variationLabel = "Underhand"
+        ),
+        exercise(
+            id = "lat_pulldown_single_arm",
+            name = "Lat Pulldown (Single-Arm)",
+            group = MuscleGroup.BACK,
+            equipment = "Cable",
+            pattern = MovementPattern.VERTICAL_PULL,
+            primary = listOf(TargetMuscle.LATS),
+            secondary = listOf(TargetMuscle.BICEPS, TargetMuscle.UPPER_BACK, TargetMuscle.OBLIQUES),
+            emphasis = "Unilateral line of pull for even lat loading",
+            instructions = listOf(
+                "Attach a D-handle overhead, sit sideways or square, and lock your thighs in place.",
+                "Drive one elbow down toward your hip pocket while keeping your chest tall and quiet.",
+                "Squeeze the working lat hard, then let the arm rise smoothly into a full stretch.",
+                "Avoid crunching heavily sideways to force the handle down."
+            ),
+            parentExerciseId = "lat_pulldown",
+            variationLabel = "Single-Arm"
+        ),
+        exercise(
+            id = "pull_up_wide_grip",
+            name = "Pull-Up (Wide Grip)",
+            group = MuscleGroup.BACK,
+            equipment = "Bodyweight",
+            pattern = MovementPattern.VERTICAL_PULL,
+            primary = listOf(TargetMuscle.LATS),
+            secondary = listOf(TargetMuscle.UPPER_BACK, TargetMuscle.BICEPS),
+            emphasis = "Wider grip shortens range, biases upper lats",
+            instructions = listOf(
+                "Hang from the bar with an overhand grip noticeably wider than your shoulders.",
+                "Pull your upper chest up by driving elbows wide-down toward your sides.",
+                "Lower steadily all the way back to a controlled hang before the next rep.",
+                "Skip swinging or kipping — shorten the width if your shoulders pinch at the top."
+            ),
+            parentExerciseId = "pull_up",
+            variationLabel = "Wide Grip"
+        ),
+        exercise(
+            id = "pull_up_neutral_grip",
+            name = "Pull-Up (Neutral Grip)",
+            group = MuscleGroup.BACK,
+            equipment = "Bodyweight",
+            pattern = MovementPattern.VERTICAL_PULL,
+            primary = listOf(TargetMuscle.LATS),
+            secondary = listOf(TargetMuscle.BICEPS, TargetMuscle.UPPER_BACK, TargetMuscle.BRACHIALIS),
+            emphasis = "Joint-friendly palms-in grip with strong brachialis",
+            instructions = listOf(
+                "Grip parallel handles around shoulder width with palms facing each other.",
+                "Brace your core and pull your chest up smoothly until your chin clears the handles.",
+                "Lower under control to straight arms with shoulders kept active at the bottom.",
+                "Keep your legs still instead of kicking forward to boost over the top."
+            ),
+            parentExerciseId = "pull_up",
+            variationLabel = "Neutral Grip"
+        ),
+        exercise(
+            id = "chin_up",
+            name = "Chin-Up (Underhand)",
+            group = MuscleGroup.BACK,
+            equipment = "Bodyweight",
+            pattern = MovementPattern.VERTICAL_PULL,
+            primary = listOf(TargetMuscle.LATS, TargetMuscle.BICEPS),
+            secondary = listOf(TargetMuscle.UPPER_BACK),
+            emphasis = "Underhand grip adds biceps leverage & lat stretch",
+            instructions = listOf(
+                "Grab the bar palms-up around shoulder width and settle into a calm dead hang.",
+                "Drive elbows straight down toward your hips until your chin clears the bar.",
+                "Lower slowly through the full range so your lats and biceps stay under tension.",
+                "Don't crane your chin upward or kick your knees to cheat the final inches."
+            ),
+            parentExerciseId = "pull_up",
+            variationLabel = "Chin-Up"
+        ),
+        exercise(
+            id = "seated_cable_row_wide_overhand",
+            name = "Seated Cable Row (Wide Overhand)",
+            group = MuscleGroup.BACK,
+            equipment = "Cable",
+            pattern = MovementPattern.HORIZONTAL_PULL,
+            primary = listOf(TargetMuscle.UPPER_BACK, TargetMuscle.REAR_DELTS),
+            secondary = listOf(TargetMuscle.LATS, TargetMuscle.BICEPS),
+            emphasis = "Flared elbows bias mid-back, rhomboids & rear delts",
+            instructions = listOf(
+                "Attach a wide bar, grip overhand outside shoulder width, and sit tall with soft knees.",
+                "Pull the bar toward your lower chest with elbows flared out around 45 to 60 degrees.",
+                "Squeeze shoulder blades hard together, then extend arms smoothly forward.",
+                "Avoid shrugging your shoulders or rocking backward to finish each rep."
+            ),
+            parentExerciseId = "seated_cable_row",
+            variationLabel = "Wide Overhand"
+        ),
+        exercise(
+            id = "seated_cable_row_close_neutral",
+            name = "Seated Cable Row (Close Neutral)",
+            group = MuscleGroup.BACK,
+            equipment = "Cable",
+            pattern = MovementPattern.HORIZONTAL_PULL,
+            primary = listOf(TargetMuscle.LATS, TargetMuscle.UPPER_BACK),
+            secondary = listOf(TargetMuscle.BICEPS, TargetMuscle.REAR_DELTS),
+            emphasis = "Tucked elbows drive pulling straight through lats",
+            instructions = listOf(
+                "Use a close V-bar or neutral handle and brace your feet solidly on the platform.",
+                "Pull the handle low toward your navel while keeping elbows tucked close to your ribs.",
+                "Pause briefly with elbows behind your torso, then let arms glide forward under control.",
+                "Keep your chest proud rather than swinging your lower back back and forth."
+            ),
+            parentExerciseId = "seated_cable_row",
+            variationLabel = "Close Neutral"
+        ),
+        exercise(
+            id = "seated_cable_row_single_arm",
+            name = "Seated Cable Row (Single-Arm)",
+            group = MuscleGroup.BACK,
+            equipment = "Cable",
+            pattern = MovementPattern.HORIZONTAL_PULL,
+            primary = listOf(TargetMuscle.LATS, TargetMuscle.UPPER_BACK),
+            secondary = listOf(TargetMuscle.BICEPS, TargetMuscle.REAR_DELTS, TargetMuscle.OBLIQUES),
+            emphasis = "Unilateral pull fixes side-to-side back gaps",
+            instructions = listOf(
+                "Attach a D-handle, sit upright with knees soft, and brace your abs against rotation.",
+                "Row the handle smoothly toward your hip while keeping your elbow tight to your side.",
+                "Extend forward for a full shoulder stretch without twisting your ribcage sharply.",
+                "Switch sides and match reps cleanly before raising the weight."
+            ),
+            parentExerciseId = "seated_cable_row",
+            variationLabel = "Single-Arm"
+        ),
+        exercise(
+            id = "barbell_row_pendlay",
+            name = "Barbell Row (Pendlay)",
+            group = MuscleGroup.BACK,
+            equipment = "Barbell",
+            pattern = MovementPattern.HORIZONTAL_PULL,
+            primary = listOf(TargetMuscle.UPPER_BACK, TargetMuscle.LATS),
+            secondary = listOf(TargetMuscle.REAR_DELTS, TargetMuscle.BICEPS, TargetMuscle.LOWER_BACK),
+            emphasis = "Explosive dead-stop row for mid-back power",
+            instructions = listOf(
+                "Hinge until your back sits nearly parallel to the floor with the bar resting dead on plates.",
+                "Brace your core, keep hips still, and pull the bar crisply to your lower chest.",
+                "Lower the bar straight back to a full dead stop on the floor between every rep.",
+                "Don't raise your torso upright to heave the bar off the ground."
+            ),
+            parentExerciseId = "barbell_row",
+            variationLabel = "Pendlay"
+        ),
+        exercise(
+            id = "barbell_row_underhand",
+            name = "Barbell Row (Underhand)",
+            group = MuscleGroup.BACK,
+            equipment = "Barbell",
+            pattern = MovementPattern.HORIZONTAL_PULL,
+            primary = listOf(TargetMuscle.LATS, TargetMuscle.UPPER_BACK),
+            secondary = listOf(TargetMuscle.BICEPS, TargetMuscle.REAR_DELTS, TargetMuscle.LOWER_BACK),
+            emphasis = "Supinated grip tucks elbows for lat & biceps bias",
+            instructions = listOf(
+                "Grip the bar palms-up about shoulder width and hinge to roughly a 45-degree torso angle.",
+                "Pull the bar smoothly toward your lower abdomen while keeping elbows tight to your ribs.",
+                "Lower slowly back to straight arms while holding your flat-back hinge angle.",
+                "Keep loads manageable if you've ever felt biceps strain on heavy underhand rows."
+            ),
+            parentExerciseId = "barbell_row",
+            variationLabel = "Underhand"
+        ),
+        exercise(
+            id = "barbell_row_wide_grip",
+            name = "Barbell Row (Wide Grip)",
+            group = MuscleGroup.BACK,
+            equipment = "Barbell",
+            pattern = MovementPattern.HORIZONTAL_PULL,
+            primary = listOf(TargetMuscle.UPPER_BACK, TargetMuscle.REAR_DELTS),
+            secondary = listOf(TargetMuscle.LATS, TargetMuscle.BICEPS, TargetMuscle.LOWER_BACK),
+            emphasis = "Wider grip & high pull bias upper back and traps",
+            instructions = listOf(
+                "Take a wider-than-shoulder overhand grip and hinge firmly with a flat neutral spine.",
+                "Row the bar up toward your mid-to-upper chest with elbows angled outward.",
+                "Squeeze between your shoulder blades at the top, then lower under control.",
+                "Avoid standing up out of the hinge as fatigue builds."
+            ),
+            parentExerciseId = "barbell_row",
+            variationLabel = "Wide Grip"
+        ),
+        exercise(
+            id = "t_bar_row_wide_grip",
+            name = "T-Bar Row (Wide Grip)",
+            group = MuscleGroup.BACK,
+            equipment = "Barbell",
+            pattern = MovementPattern.HORIZONTAL_PULL,
+            primary = listOf(TargetMuscle.UPPER_BACK, TargetMuscle.REAR_DELTS),
+            secondary = listOf(TargetMuscle.LATS, TargetMuscle.BICEPS, TargetMuscle.LOWER_BACK),
+            emphasis = "Flared elbows target rhomboids, mid-traps & rear delts",
+            instructions = listOf(
+                "Hook a wide-grip handle under the bar and hinge back solidly with your chest up.",
+                "Pull the wide bar toward your lower chest with elbows drifting out from your ribs.",
+                "Squeeze your upper back at peak height, then lower slowly to full arm extension.",
+                "Keep your torso angle locked instead of bouncing upright with your hips."
+            ),
+            parentExerciseId = "t_bar_row",
+            variationLabel = "Wide Grip"
+        ),
+        exercise(
+            id = "t_bar_row_close_v_grip",
+            name = "T-Bar Row (Close V-Grip)",
+            group = MuscleGroup.BACK,
+            equipment = "Barbell",
+            pattern = MovementPattern.HORIZONTAL_PULL,
+            primary = listOf(TargetMuscle.LATS, TargetMuscle.UPPER_BACK),
+            secondary = listOf(TargetMuscle.BICEPS, TargetMuscle.LOWER_BACK, TargetMuscle.REAR_DELTS),
+            emphasis = "Tight neutral handle tucks elbows toward the lats",
+            instructions = listOf(
+                "Loop a close V-handle beneath the sleeve and straddle the bar with knees bent.",
+                "Brace your core and drive elbows straight back tight along your sides.",
+                "Pause briefly with the handle near your abs, then lower smoothly to a stretch.",
+                "Use smaller plates if big plates stop your range short of full contraction."
+            ),
+            parentExerciseId = "t_bar_row",
+            variationLabel = "Close V-Grip"
+        ),
+        exercise(
+            id = "straight_arm_pulldown_rope",
+            name = "Straight-Arm Pulldown (Rope)",
+            group = MuscleGroup.BACK,
+            equipment = "Cable",
+            pattern = MovementPattern.LAT_PULLOVER,
+            primary = listOf(TargetMuscle.LATS),
+            secondary = listOf(TargetMuscle.TRICEPS, TargetMuscle.ABS),
+            emphasis = "Rope lets hands spread past hips for full lat squeeze",
+            instructions = listOf(
+                "Attach a rope to a high pulley, step back, hinge slightly, and keep elbows softly locked.",
+                "Sweep the rope ends down and slightly outward past your hips by engaging your lats.",
+                "Pause with hands beside your thighs, then control the rope back overhead.",
+                "Don't bend your elbows at the bottom or lean back to add momentum."
+            ),
+            parentExerciseId = "straight_arm_pulldown",
+            variationLabel = "Rope"
         ),
         // endregion
 
@@ -686,6 +1120,223 @@ object StarterExercises {
                 "Don't squat the bell up or lift it with your arms — power comes strictly from your hips."
             )
         ),
+        // Legs variations (12)
+        exercise(
+            id = "back_squat_high_bar",
+            name = "Back Squat (High-Bar)",
+            group = MuscleGroup.LEGS,
+            equipment = "Barbell",
+            pattern = MovementPattern.SQUAT,
+            primary = listOf(TargetMuscle.QUADS, TargetMuscle.GLUTES),
+            secondary = listOf(TargetMuscle.UPPER_BACK, TargetMuscle.LOWER_BACK, TargetMuscle.ADDUCTORS, TargetMuscle.ABS),
+            emphasis = "Upright torso shifts deeper bend toward quads",
+            instructions = listOf(
+                "Rest the bar high across your upper traps with a comfortable grip and chest proud.",
+                "Sit straight down between your hips while staying upright and tracking knees over toes.",
+                "Drive smoothly back up through your whole foot without letting your chest tip forward.",
+                "Use heel-elevated shoes or small plates if ankle stiffness limits depth."
+            ),
+            parentExerciseId = "back_squat",
+            variationLabel = "High-Bar"
+        ),
+        exercise(
+            id = "back_squat_low_bar",
+            name = "Back Squat (Low-Bar)",
+            group = MuscleGroup.LEGS,
+            equipment = "Barbell",
+            pattern = MovementPattern.SQUAT,
+            primary = listOf(TargetMuscle.GLUTES, TargetMuscle.QUADS),
+            secondary = listOf(TargetMuscle.LOWER_BACK, TargetMuscle.HAMSTRINGS, TargetMuscle.ADDUCTORS, TargetMuscle.ABS),
+            emphasis = "More forward lean shifts load to glutes & hips",
+            instructions = listOf(
+                "Pinch shoulder blades to form a shelf on your rear delts and wedge the bar securely.",
+                "Hinge back slightly as you descend, keeping the bar balanced directly over midfoot.",
+                "Drive hips and chest up together smoothly until standing tall at lockout.",
+                "Keep wrists straight and elbows pinned under the bar rather than cranking them high."
+            ),
+            parentExerciseId = "back_squat",
+            variationLabel = "Low-Bar"
+        ),
+        exercise(
+            id = "back_squat_paused",
+            name = "Back Squat (Paused)",
+            group = MuscleGroup.LEGS,
+            equipment = "Barbell",
+            pattern = MovementPattern.SQUAT,
+            primary = listOf(TargetMuscle.QUADS, TargetMuscle.GLUTES),
+            secondary = listOf(TargetMuscle.LOWER_BACK, TargetMuscle.ADDUCTORS, TargetMuscle.ABS, TargetMuscle.UPPER_BACK),
+            emphasis = "Bottom pause removes bounce for raw hole strength",
+            instructions = listOf(
+                "Set up like your normal back squat and descend under full control to target depth.",
+                "Hold rock steady at the bottom for a clear two-second count while keeping tension tight.",
+                "Drive straight up powerfully out of the pause without shifting onto your toes.",
+                "Don't relax your abs or drop into your joints while waiting at the bottom."
+            ),
+            parentExerciseId = "back_squat",
+            variationLabel = "Paused"
+        ),
+        exercise(
+            id = "leg_press_low_narrow",
+            name = "Leg Press (Low & Narrow)",
+            group = MuscleGroup.LEGS,
+            equipment = "Machine",
+            pattern = MovementPattern.SQUAT,
+            primary = listOf(TargetMuscle.QUADS),
+            secondary = listOf(TargetMuscle.GLUTES),
+            emphasis = "More knee travel biases quads over hips",
+            instructions = listOf(
+                "Set feet lower on the sled around hip width or slightly narrower, keeping heels flat.",
+                "Lower smoothly as deep as your ankles allow without your heels or hips peeling up.",
+                "Press straight up through your mid-foot, stopping just short of hard knee lockout.",
+                "Move feet slightly higher if your heels lift off the bottom plate."
+            ),
+            parentExerciseId = "leg_press",
+            variationLabel = "Low & Narrow"
+        ),
+        exercise(
+            id = "leg_press_high_wide",
+            name = "Leg Press (High & Wide)",
+            group = MuscleGroup.LEGS,
+            equipment = "Machine",
+            pattern = MovementPattern.SQUAT,
+            primary = listOf(TargetMuscle.GLUTES, TargetMuscle.QUADS),
+            secondary = listOf(TargetMuscle.HAMSTRINGS, TargetMuscle.ADDUCTORS),
+            emphasis = "Higher, wider stance adds glute & inner-thigh bias",
+            instructions = listOf(
+                "Place feet high and wider than shoulder width on the sled with toes turned out slightly.",
+                "Lower slowly until knees bend deeply while keeping your tailbone glued to the seat.",
+                "Drive through your whole foot back up while tracking knees in line with your toes.",
+                "Stop descending right before your lower back begins to curl off the pad."
+            ),
+            parentExerciseId = "leg_press",
+            variationLabel = "High & Wide"
+        ),
+        exercise(
+            id = "leg_press_single_leg",
+            name = "Leg Press (Single-Leg)",
+            group = MuscleGroup.LEGS,
+            equipment = "Machine",
+            pattern = MovementPattern.SQUAT,
+            primary = listOf(TargetMuscle.QUADS),
+            secondary = listOf(TargetMuscle.GLUTES),
+            emphasis = "Unilateral quad focus that evens out leg strength",
+            instructions = listOf(
+                "Plant one foot near the center of the sled and rest the off leg safely clear.",
+                "Unlock the safeties and lower smoothly until your knee passes roughly 90 degrees.",
+                "Press evenly through your whole foot without letting your knee collapse inward.",
+                "Keep your hips square against the seat and match reps on both sides."
+            ),
+            parentExerciseId = "leg_press",
+            variationLabel = "Single-Leg"
+        ),
+        exercise(
+            id = "romanian_deadlift_dumbbell",
+            name = "Romanian Deadlift (Dumbbell)",
+            group = MuscleGroup.LEGS,
+            equipment = "Dumbbell",
+            pattern = MovementPattern.HIP_HINGE,
+            primary = listOf(TargetMuscle.HAMSTRINGS, TargetMuscle.GLUTES),
+            secondary = listOf(TargetMuscle.LOWER_BACK, TargetMuscle.FOREARMS),
+            emphasis = "Free wrist path for natural hamstring stretch",
+            instructions = listOf(
+                "Hold dumbbells at your sides or front of thighs with soft knees and shoulders packed back.",
+                "Push hips straight back as weights glide close along your shins until hamstrings tighten.",
+                "Drive hips forward to stand tall and squeeze glutes without arching backward.",
+                "Stop once your hips stop traveling back so your spine stays neutral."
+            ),
+            parentExerciseId = "romanian_deadlift",
+            variationLabel = "Dumbbell"
+        ),
+        exercise(
+            id = "romanian_deadlift_single_leg",
+            name = "Romanian Deadlift (Single-Leg)",
+            group = MuscleGroup.LEGS,
+            equipment = "Dumbbell",
+            pattern = MovementPattern.HIP_HINGE,
+            primary = listOf(TargetMuscle.HAMSTRINGS, TargetMuscle.GLUTES),
+            secondary = listOf(TargetMuscle.LOWER_BACK, TargetMuscle.ABS, TargetMuscle.FOREARMS),
+            emphasis = "Unilateral hinge challenges hamstrings & balance",
+            instructions = listOf(
+                "Stand on one leg with a soft knee, holding a dumbbell or using light kickstand support.",
+                "Hinge hips back while sending your free leg straight behind you and keeping hips square.",
+                "Feel the stretch along the standing hamstring, then drive hips forward to rise tall.",
+                "Avoid opening your hips sideways toward the ceiling during the descent."
+            ),
+            parentExerciseId = "romanian_deadlift",
+            variationLabel = "Single-Leg"
+        ),
+        exercise(
+            id = "bulgarian_split_squat_quad_bias",
+            name = "Bulgarian Split Squat (Quad Bias)",
+            group = MuscleGroup.LEGS,
+            equipment = "Dumbbell",
+            pattern = MovementPattern.LUNGE,
+            primary = listOf(TargetMuscle.QUADS),
+            secondary = listOf(TargetMuscle.GLUTES, TargetMuscle.ADDUCTORS, TargetMuscle.ABS),
+            emphasis = "Upright torso & closer foot drive knee-flexion quads",
+            instructions = listOf(
+                "Set your front foot slightly closer to the bench and hold dumbbells beside your hips.",
+                "Drop straight down with a taller torso so your front knee travels freely over your toes.",
+                "Push through your whole front foot back up while staying vertical and balanced.",
+                "Adjust front-foot distance slightly outward if your front heel wants to peel up."
+            ),
+            parentExerciseId = "bulgarian_split_squat",
+            variationLabel = "Quad Bias"
+        ),
+        exercise(
+            id = "bulgarian_split_squat_glute_bias",
+            name = "Bulgarian Split Squat (Glute Bias)",
+            group = MuscleGroup.LEGS,
+            equipment = "Dumbbell",
+            pattern = MovementPattern.LUNGE,
+            primary = listOf(TargetMuscle.GLUTES),
+            secondary = listOf(TargetMuscle.QUADS, TargetMuscle.HAMSTRINGS, TargetMuscle.ADDUCTORS, TargetMuscle.ABS),
+            emphasis = "Longer stride & slight lean bias hip-hinge glutes",
+            instructions = listOf(
+                "Step your front foot slightly farther forward and hinge your torso gently ahead.",
+                "Sit your hips down and back smoothly toward the bench while keeping front shin vertical.",
+                "Drive firmly through your front mid-foot and heel to squeeze the glute at lockout.",
+                "Don't round your lower back to exaggerate the lean — hinge cleanly at the hip."
+            ),
+            parentExerciseId = "bulgarian_split_squat",
+            variationLabel = "Glute Bias"
+        ),
+        exercise(
+            id = "hack_squat_low_narrow",
+            name = "Hack Squat (Low & Narrow)",
+            group = MuscleGroup.LEGS,
+            equipment = "Machine",
+            pattern = MovementPattern.SQUAT,
+            primary = listOf(TargetMuscle.QUADS),
+            secondary = listOf(TargetMuscle.GLUTES),
+            emphasis = "Deep knee bend maximizes quad stretch under load",
+            instructions = listOf(
+                "Place feet low and about hip width on the footplate with your back glued to the pad.",
+                "Lower slowly to maximum comfortable knee bend without lifting your heels.",
+                "Press powerfully through your mid-foot back up, stopping shy of hard knee lockout.",
+                "Avoid letting your tailbone tuck off the backrest at the very bottom."
+            ),
+            parentExerciseId = "hack_squat",
+            variationLabel = "Low & Narrow"
+        ),
+        exercise(
+            id = "hack_squat_high_wide",
+            name = "Hack Squat (High & Wide)",
+            group = MuscleGroup.LEGS,
+            equipment = "Machine",
+            pattern = MovementPattern.SQUAT,
+            primary = listOf(TargetMuscle.GLUTES, TargetMuscle.QUADS),
+            secondary = listOf(TargetMuscle.ADDUCTORS, TargetMuscle.HAMSTRINGS),
+            emphasis = "Higher, wider feet shift bias to glutes & adductors",
+            instructions = listOf(
+                "Position feet high and wider than shoulders on the plate with toes angled gently out.",
+                "Descend smoothly while letting knees track outward over your toes to deep hip bend.",
+                "Drive through your whole foot back up while keeping your hips pressed flat into the pad.",
+                "Stay controlled out of the bottom instead of bouncing off the machine stops."
+            ),
+            parentExerciseId = "hack_squat",
+            variationLabel = "High & Wide"
+        ),
         // endregion
 
         // region Shoulders (10)
@@ -848,6 +1499,187 @@ object StarterExercises {
                 "Lower under control back to ear height without slamming the weight stack.",
                 "Avoid lifting your lower back off the pad to chase extra lockout height."
             )
+        ),
+        // Shoulders variations (10)
+        exercise(
+            id = "overhead_press_seated",
+            name = "Overhead Press (Seated)",
+            group = MuscleGroup.SHOULDERS,
+            equipment = "Barbell",
+            pattern = MovementPattern.VERTICAL_PUSH,
+            primary = listOf(TargetMuscle.FRONT_DELTS),
+            secondary = listOf(TargetMuscle.SIDE_DELTS, TargetMuscle.TRICEPS),
+            emphasis = "Back support removes leg drive for strict front delts",
+            instructions = listOf(
+                "Sit firmly on a high-back bench with feet planted and grip bar just outside shoulders.",
+                "Brace your abs against the pad, tuck your chin, and press straight overhead.",
+                "Lower smoothly back to chin or collarbone height before pressing the next rep.",
+                "Avoid sliding your hips forward and turning the press into an incline bench."
+            ),
+            parentExerciseId = "overhead_press",
+            variationLabel = "Seated"
+        ),
+        exercise(
+            id = "overhead_press_push_press",
+            name = "Overhead Press (Push Press)",
+            group = MuscleGroup.SHOULDERS,
+            equipment = "Barbell",
+            pattern = MovementPattern.VERTICAL_PUSH,
+            primary = listOf(TargetMuscle.FRONT_DELTS),
+            secondary = listOf(TargetMuscle.SIDE_DELTS, TargetMuscle.TRICEPS, TargetMuscle.QUADS, TargetMuscle.GLUTES),
+            emphasis = "Leg dip lets you overload overhead lockout strength",
+            instructions = listOf(
+                "Hold the bar on your front shoulders with feet hip-width and torso strictly vertical.",
+                "Dip smoothly a few inches at the knees, then drive straight up powerfully with your legs.",
+                "Punch arms straight overhead to lock the bar stacked over your ears, then lower cleanly.",
+                "Don't dip forward onto your toes or over-arch your lower back at lockout."
+            ),
+            parentExerciseId = "overhead_press",
+            variationLabel = "Push Press"
+        ),
+        exercise(
+            id = "lateral_raise_seated",
+            name = "Lateral Raise (Seated)",
+            group = MuscleGroup.SHOULDERS,
+            equipment = "Dumbbell",
+            pattern = MovementPattern.SHOULDER_ABDUCTION,
+            primary = listOf(TargetMuscle.SIDE_DELTS),
+            secondary = emptyList(),
+            emphasis = "Seated stance cuts momentum for strict side delts",
+            instructions = listOf(
+                "Sit tall near the bench edge with dumbbells resting lightly beside your hips.",
+                "Lead with soft elbows to sweep arms slightly forward and out to shoulder height.",
+                "Pause briefly at the top, then lower slowly without swinging your torso.",
+                "Use lighter weights so your upper traps don't hijack the lift."
+            ),
+            parentExerciseId = "lateral_raise",
+            variationLabel = "Seated"
+        ),
+        exercise(
+            id = "lateral_raise_leaning",
+            name = "Lateral Raise (Leaning)",
+            group = MuscleGroup.SHOULDERS,
+            equipment = "Dumbbell",
+            pattern = MovementPattern.SHOULDER_ABDUCTION,
+            primary = listOf(TargetMuscle.SIDE_DELTS),
+            secondary = emptyList(),
+            emphasis = "Sideways lean keeps tension high off the bottom",
+            instructions = listOf(
+                "Hold a sturdy upright post with one hand and lean your body smoothly away from it.",
+                "Keep your working arm softly bent and raise the dumbbell out to shoulder level.",
+                "Lower slowly toward your thigh while keeping steady tension in the side delt.",
+                "Avoid twisting your shoulders open or shrugging upward at the top."
+            ),
+            parentExerciseId = "lateral_raise",
+            variationLabel = "Leaning"
+        ),
+        exercise(
+            id = "cable_lateral_raise_behind_back",
+            name = "Cable Lateral Raise (Behind-Back)",
+            group = MuscleGroup.SHOULDERS,
+            equipment = "Cable",
+            pattern = MovementPattern.SHOULDER_ABDUCTION,
+            primary = listOf(TargetMuscle.SIDE_DELTS),
+            secondary = emptyList(),
+            emphasis = "Behind-back cable angle hits side delts at stretch",
+            instructions = listOf(
+                "Set a pulley near wrist height, stand sideways, and grab the cable behind your back.",
+                "Sweep your working arm smoothly out to shoulder height with a gentle elbow bend.",
+                "Control the descent back across behind your glutes into a full side-delt stretch.",
+                "Stay steady and resist leaning away as you pull through the sticking point."
+            ),
+            parentExerciseId = "cable_lateral_raise",
+            variationLabel = "Behind-Back"
+        ),
+        exercise(
+            id = "cable_lateral_raise_wrist_cuff",
+            name = "Cable Lateral Raise (Wrist Cuff)",
+            group = MuscleGroup.SHOULDERS,
+            equipment = "Cable",
+            pattern = MovementPattern.SHOULDER_ABDUCTION,
+            primary = listOf(TargetMuscle.SIDE_DELTS),
+            secondary = emptyList(),
+            emphasis = "Cuff bypasses grip fatigue for pure side-delt focus",
+            instructions = listOf(
+                "Strap a cuff around your wrist or lower forearm clipped to a low-to-mid pulley.",
+                "Step out until tension loads the start, then drive your elbow smoothly out to the side.",
+                "Pause cleanly at shoulder height, then lower slowly without slamming the stack.",
+                "Relax your hand and focus strictly on pushing your elbow wide away from your ribs."
+            ),
+            parentExerciseId = "cable_lateral_raise",
+            variationLabel = "Wrist Cuff"
+        ),
+        exercise(
+            id = "face_pull_high_to_face",
+            name = "Face Pull (High-to-Face)",
+            group = MuscleGroup.SHOULDERS,
+            equipment = "Cable",
+            pattern = MovementPattern.EXTERNAL_ROTATION_PULL,
+            primary = listOf(TargetMuscle.REAR_DELTS),
+            secondary = listOf(TargetMuscle.UPPER_BACK, TargetMuscle.TRAPS),
+            emphasis = "High-angle pull with strong external rotation",
+            instructions = listOf(
+                "Set the rope above head height and grab it with thumbs pointing back behind you.",
+                "Pull smoothly toward your eyes while spreading the rope and rotating wrists backward.",
+                "Pause with elbows high and knuckles past your ears, then extend forward slowly.",
+                "Keep your ribs stacked over your hips rather than leaning back to haul the weight."
+            ),
+            parentExerciseId = "face_pull",
+            variationLabel = "High-to-Face"
+        ),
+        exercise(
+            id = "face_pull_low_to_high",
+            name = "Face Pull (Low-to-High)",
+            group = MuscleGroup.SHOULDERS,
+            equipment = "Cable",
+            pattern = MovementPattern.EXTERNAL_ROTATION_PULL,
+            primary = listOf(TargetMuscle.REAR_DELTS),
+            secondary = listOf(TargetMuscle.UPPER_BACK, TargetMuscle.TRAPS),
+            emphasis = "Upward line adds lower-trap & rear-delt retraction",
+            instructions = listOf(
+                "Set the pulley around chest or waist height so the rope angles gently upward to your face.",
+                "Step back, brace your core, and pull upward and apart toward your forehead.",
+                "Finish with thumbs pointing back and shoulder blades pinched together cleanly.",
+                "Use light weight so your rear delts lead instead of shrugging your neck."
+            ),
+            parentExerciseId = "face_pull",
+            variationLabel = "Low-to-High"
+        ),
+        exercise(
+            id = "upright_row_wide_grip",
+            name = "Upright Row (Wide Grip)",
+            group = MuscleGroup.SHOULDERS,
+            equipment = "Barbell",
+            pattern = MovementPattern.UPRIGHT_PULL,
+            primary = listOf(TargetMuscle.SIDE_DELTS, TargetMuscle.TRAPS),
+            secondary = listOf(TargetMuscle.BICEPS),
+            emphasis = "Wider grip biases side delts with friendlier wrists",
+            instructions = listOf(
+                "Hold a barbell noticeably wider than shoulder width resting against your thighs.",
+                "Lead with your elbows out to the sides until your upper arms reach near parallel.",
+                "Lower slowly along your torso while keeping your shoulders settled down.",
+                "Stop lower if you notice any pinching sensation across your shoulder joints."
+            ),
+            parentExerciseId = "upright_row",
+            variationLabel = "Wide Grip"
+        ),
+        exercise(
+            id = "upright_row_cable_rope",
+            name = "Upright Row (Cable Rope)",
+            group = MuscleGroup.SHOULDERS,
+            equipment = "Cable",
+            pattern = MovementPattern.UPRIGHT_PULL,
+            primary = listOf(TargetMuscle.SIDE_DELTS, TargetMuscle.TRAPS),
+            secondary = listOf(TargetMuscle.BICEPS),
+            emphasis = "Rope lets hands flare for constant side-delt tension",
+            instructions = listOf(
+                "Attach a rope to a low pulley, step back slightly, and hold the ends in front of thighs.",
+                "Pull elbows high and outward while spreading the rope ends apart near chest height.",
+                "Hold briefly at the top squeeze, then lower smoothly without releasing cable tension.",
+                "Avoid leaning backward or swinging your hips to hoist the weight stack."
+            ),
+            parentExerciseId = "upright_row",
+            variationLabel = "Cable Rope"
         ),
         // endregion
 
@@ -1076,6 +1908,277 @@ object StarterExercises {
                 "Keep your forearms anchored flat instead of lifting them to help raise the weight."
             )
         ),
+        // Arms variations (15)
+        exercise(
+            id = "barbell_curl_ez_bar",
+            name = "Barbell Curl (EZ-Bar)",
+            group = MuscleGroup.ARMS,
+            equipment = "Barbell",
+            pattern = MovementPattern.ELBOW_FLEXION,
+            primary = listOf(TargetMuscle.BICEPS),
+            secondary = listOf(TargetMuscle.BRACHIALIS, TargetMuscle.FOREARMS),
+            emphasis = "Angled grip eases wrist stress while loading biceps",
+            instructions = listOf(
+                "Grab the inner or outer angled bends of an EZ-bar with elbows pinned by your ribs.",
+                "Curl smoothly toward your shoulders while keeping your wrists straight and comfy.",
+                "Lower slowly all the way down until your elbows extend fully.",
+                "Keep your hips still rather than leaning back to swing heavy weight."
+            ),
+            parentExerciseId = "barbell_curl",
+            variationLabel = "EZ-Bar"
+        ),
+        exercise(
+            id = "barbell_curl_wide_grip",
+            name = "Barbell Curl (Wide Grip)",
+            group = MuscleGroup.ARMS,
+            equipment = "Barbell",
+            pattern = MovementPattern.ELBOW_FLEXION,
+            primary = listOf(TargetMuscle.BICEPS),
+            secondary = listOf(TargetMuscle.BRACHIALIS, TargetMuscle.FOREARMS),
+            emphasis = "Wider grip subtly shifts load toward biceps short head",
+            instructions = listOf(
+                "Hold the bar wider than shoulder width with palms up and elbows resting against ribs.",
+                "Curl the bar steadily toward your upper chest without shifting your shoulders back.",
+                "Lower under control back to full extension while keeping biceps engaged.",
+                "Narrow your grip slightly if you feel outer-wrist or inner-elbow discomfort."
+            ),
+            parentExerciseId = "barbell_curl",
+            variationLabel = "Wide Grip"
+        ),
+        exercise(
+            id = "barbell_curl_narrow_grip",
+            name = "Barbell Curl (Narrow Grip)",
+            group = MuscleGroup.ARMS,
+            equipment = "Barbell",
+            pattern = MovementPattern.ELBOW_FLEXION,
+            primary = listOf(TargetMuscle.BICEPS),
+            secondary = listOf(TargetMuscle.BRACHIALIS, TargetMuscle.FOREARMS),
+            emphasis = "Narrower grip shifts load toward biceps long head",
+            instructions = listOf(
+                "Take a closer underhand grip inside shoulder width with elbows tucked tight to your sides.",
+                "Curl smoothly up toward your chin while keeping wrists neutral throughout the arc.",
+                "Pause briefly in the peak squeeze, then lower slowly to straight arms.",
+                "Avoid lifting your elbows high ahead of your ribs to cut the range short."
+            ),
+            parentExerciseId = "barbell_curl",
+            variationLabel = "Narrow Grip"
+        ),
+        exercise(
+            id = "cable_curl_bayesian",
+            name = "Cable Curl (Bayesian)",
+            group = MuscleGroup.ARMS,
+            equipment = "Cable",
+            pattern = MovementPattern.ELBOW_FLEXION,
+            primary = listOf(TargetMuscle.BICEPS),
+            secondary = listOf(TargetMuscle.BRACHIALIS, TargetMuscle.FOREARMS),
+            emphasis = "Arm behind torso loads biceps long head in stretch",
+            instructions = listOf(
+                "Attach a D-handle to a low pulley, face away, and step forward into a split stance.",
+                "Let your working arm drift slightly behind your torso to stretch the biceps first.",
+                "Curl forward while keeping your elbow stationary behind you, then lower slowly.",
+                "Don't yank your shoulder forward to start the rep — keep the upper arm locked back."
+            ),
+            parentExerciseId = "cable_curl",
+            variationLabel = "Bayesian"
+        ),
+        exercise(
+            id = "cable_curl_rope_hammer",
+            name = "Cable Curl (Rope Hammer)",
+            group = MuscleGroup.ARMS,
+            equipment = "Cable",
+            pattern = MovementPattern.ELBOW_FLEXION,
+            primary = listOf(TargetMuscle.BRACHIALIS, TargetMuscle.FOREARMS),
+            secondary = listOf(TargetMuscle.BICEPS),
+            emphasis = "Constant cable tension for brachialis & forearms",
+            instructions = listOf(
+                "Attach a rope to a low pulley, step back slightly, and hold palms facing each other.",
+                "Pin elbows beside your ribs and curl thumbs up smoothly toward your shoulders.",
+                "Squeeze briefly at peak height, then lower slowly without resting the weight stack.",
+                "Stand upright and resist leaning back as fatigue sets in."
+            ),
+            parentExerciseId = "cable_curl",
+            variationLabel = "Rope Hammer"
+        ),
+        exercise(
+            id = "cable_curl_ez_bar",
+            name = "Cable Curl (EZ-Bar)",
+            group = MuscleGroup.ARMS,
+            equipment = "Cable",
+            pattern = MovementPattern.ELBOW_FLEXION,
+            primary = listOf(TargetMuscle.BICEPS),
+            secondary = listOf(TargetMuscle.BRACHIALIS, TargetMuscle.FOREARMS),
+            emphasis = "Wrist-friendly bar with steady cable curl tension",
+            instructions = listOf(
+                "Clip an EZ-bar attachment to a low pulley and hold the angled grip underhand.",
+                "Keep elbows glued to your sides as you curl steadily toward your front shoulders.",
+                "Lower slowly back to full extension while holding tension off the weight stack.",
+                "Avoid swinging your torso backward to help complete the last reps."
+            ),
+            parentExerciseId = "cable_curl",
+            variationLabel = "EZ-Bar"
+        ),
+        exercise(
+            id = "hammer_curl_cross_body",
+            name = "Hammer Curl (Cross-Body)",
+            group = MuscleGroup.ARMS,
+            equipment = "Dumbbell",
+            pattern = MovementPattern.ELBOW_FLEXION,
+            primary = listOf(TargetMuscle.BRACHIALIS, TargetMuscle.FOREARMS),
+            secondary = listOf(TargetMuscle.BICEPS),
+            emphasis = "Across-torso path emphasizes brachialis & forearms",
+            instructions = listOf(
+                "Stand tall holding dumbbells at your sides with palms facing inward toward your thighs.",
+                "Curl one dumbbell diagonally up across your torso toward the opposite shoulder.",
+                "Lower smoothly back down with full control, then alternate to the other side.",
+                "Keep your shoulders square and avoid twisting your trunk to swing the bell."
+            ),
+            parentExerciseId = "hammer_curl",
+            variationLabel = "Cross-Body"
+        ),
+        exercise(
+            id = "triceps_pushdown_rope",
+            name = "Triceps Pushdown (Rope)",
+            group = MuscleGroup.ARMS,
+            equipment = "Cable",
+            pattern = MovementPattern.ELBOW_EXTENSION,
+            primary = listOf(TargetMuscle.TRICEPS),
+            secondary = emptyList(),
+            emphasis = "Flaring rope apart hits full lockout on lateral head",
+            instructions = listOf(
+                "Attach a rope to a high pulley, hinge slightly, and tuck elbows firmly by your sides.",
+                "Press downward while spreading the rope ends apart outside your thighs at full lockout.",
+                "Control the rope back up past 90 degrees without letting your elbows drift forward.",
+                "Avoid rocking your upper body down to muscle heavier weight."
+            ),
+            parentExerciseId = "triceps_pushdown",
+            variationLabel = "Rope"
+        ),
+        exercise(
+            id = "triceps_pushdown_v_bar",
+            name = "Triceps Pushdown (V-Bar)",
+            group = MuscleGroup.ARMS,
+            equipment = "Cable",
+            pattern = MovementPattern.ELBOW_EXTENSION,
+            primary = listOf(TargetMuscle.TRICEPS),
+            secondary = emptyList(),
+            emphasis = "Rigid angled grip supports heavier triceps loading",
+            instructions = listOf(
+                "Clip a V-bar to a high pulley, grip both angled sides, and pin elbows to your ribs.",
+                "Press straight down smoothly until your arms lock out fully in front of your thighs.",
+                "Pause briefly in the squeeze, then allow forearms to rise under tight control.",
+                "Keep shoulders down away from your ears so chest doesn't help press."
+            ),
+            parentExerciseId = "triceps_pushdown",
+            variationLabel = "V-Bar"
+        ),
+        exercise(
+            id = "triceps_pushdown_straight_bar",
+            name = "Triceps Pushdown (Straight Bar)",
+            group = MuscleGroup.ARMS,
+            equipment = "Cable",
+            pattern = MovementPattern.ELBOW_EXTENSION,
+            primary = listOf(TargetMuscle.TRICEPS),
+            secondary = emptyList(),
+            emphasis = "Overhand bar pushes even load across all three heads",
+            instructions = listOf(
+                "Grip a straight bar overhand at shoulder width with elbows locked beside your torso.",
+                "Drive the bar cleanly down to your thighs until elbows reach crisp full extension.",
+                "Let the bar rise smoothly just past forearm-parallel while upper arms stay motionless.",
+                "Switch to a V-bar or rope if a flat grip bothers your wrists."
+            ),
+            parentExerciseId = "triceps_pushdown",
+            variationLabel = "Straight Bar"
+        ),
+        exercise(
+            id = "triceps_pushdown_single_arm",
+            name = "Triceps Pushdown (Single-Arm)",
+            group = MuscleGroup.ARMS,
+            equipment = "Cable",
+            pattern = MovementPattern.ELBOW_EXTENSION,
+            primary = listOf(TargetMuscle.TRICEPS),
+            secondary = emptyList(),
+            emphasis = "Unilateral cable pushdown evens out triceps strength",
+            instructions = listOf(
+                "Hold a single D-handle or bare cable ball on a high pulley with elbow tucked at your side.",
+                "Extend smoothly down and slightly outward to full lockout beside your hip.",
+                "Control the return smoothly upward without letting your shoulder roll forward.",
+                "Keep your hips square and match clean reps on both arms."
+            ),
+            parentExerciseId = "triceps_pushdown",
+            variationLabel = "Single-Arm"
+        ),
+        exercise(
+            id = "overhead_triceps_extension_rope",
+            name = "Overhead Triceps Extension (Rope)",
+            group = MuscleGroup.ARMS,
+            equipment = "Cable",
+            pattern = MovementPattern.ELBOW_EXTENSION,
+            primary = listOf(TargetMuscle.TRICEPS),
+            secondary = emptyList(),
+            emphasis = "Overhead rope spreads out at lockout for long head",
+            instructions = listOf(
+                "Face away from a mid-to-low pulley holding the rope behind your head in a split stance.",
+                "Extend elbows smoothly forward and up while gently flaring the rope ends apart.",
+                "Lower slowly behind your head until you feel a deep stretch without losing posture.",
+                "Keep ribs tucked down so your lower back stays neutral throughout every rep."
+            ),
+            parentExerciseId = "overhead_triceps_extension",
+            variationLabel = "Rope"
+        ),
+        exercise(
+            id = "overhead_triceps_extension_single_arm",
+            name = "Overhead Triceps Extension (Single-Arm)",
+            group = MuscleGroup.ARMS,
+            equipment = "Cable",
+            pattern = MovementPattern.ELBOW_EXTENSION,
+            primary = listOf(TargetMuscle.TRICEPS),
+            secondary = emptyList(),
+            emphasis = "Single-arm line aligns shoulder for deep long-head stretch",
+            instructions = listOf(
+                "Attach a D-handle to a mid-height pulley, face away, and brace in a staggered stance.",
+                "Point one elbow upward along your natural shoulder angle and extend cleanly forward.",
+                "Return slowly behind your head into a deep triceps stretch without flaring wide.",
+                "Keep your torso still and match total reps cleanly across both sides."
+            ),
+            parentExerciseId = "overhead_triceps_extension",
+            variationLabel = "Single-Arm"
+        ),
+        exercise(
+            id = "skull_crusher_ez_bar",
+            name = "Skull Crusher (EZ-Bar)",
+            group = MuscleGroup.ARMS,
+            equipment = "Barbell",
+            pattern = MovementPattern.ELBOW_EXTENSION,
+            primary = listOf(TargetMuscle.TRICEPS),
+            secondary = emptyList(),
+            emphasis = "Cambered bar eases wrist torque on heavy extensions",
+            instructions = listOf(
+                "Lie flat holding an EZ-bar on the inner bends with arms tilted slightly past vertical.",
+                "Bend strictly at the elbows to lower the bar behind your forehead with control.",
+                "Extend smoothly back up while holding that slight backward angle for constant tension.",
+                "Avoid flaring your elbows wildly out to the sides as the set gets hard."
+            ),
+            parentExerciseId = "skull_crusher",
+            variationLabel = "EZ-Bar"
+        ),
+        exercise(
+            id = "skull_crusher_dumbbell",
+            name = "Skull Crusher (Dumbbell)",
+            group = MuscleGroup.ARMS,
+            equipment = "Dumbbell",
+            pattern = MovementPattern.ELBOW_EXTENSION,
+            primary = listOf(TargetMuscle.TRICEPS),
+            secondary = emptyList(),
+            emphasis = "Neutral palms allow deeper elbow bend & even load",
+            instructions = listOf(
+                "Lie flat holding dumbbells overhead with palms facing inward and arms angled slightly back.",
+                "Hinge only at the elbows to lower the dumbbells smoothly beside your temples or ears.",
+                "Press back up to straight arms while keeping wrists straight and elbows steady.",
+                "Use controlled tempos so weights stay safely away from your face."
+            ),
+            parentExerciseId = "skull_crusher",
+            variationLabel = "Dumbbell"
+        ),
         // endregion
 
         // region Core (10)
@@ -1238,6 +2341,115 @@ object StarterExercises {
                 "Pivot your rear foot smoothly while driving rotation through your torso, then return slowly.",
                 "Don't yank strictly with your arms — rotate your shoulders and hips together."
             )
+        ),
+        // Core variations (6)
+        exercise(
+            id = "plank_rkc",
+            name = "Plank (RKC)",
+            group = MuscleGroup.CORE,
+            equipment = "Bodyweight",
+            pattern = MovementPattern.ANTI_EXTENSION,
+            primary = listOf(TargetMuscle.ABS),
+            secondary = listOf(TargetMuscle.GLUTES, TargetMuscle.OBLIQUES),
+            emphasis = "Max-tension short hold with hard posterior pelvic tilt",
+            instructions = listOf(
+                "Set forearms slightly ahead of your shoulders with fists clenched and legs locked straight.",
+                "Squeeze glutes maximally, tuck your tailbone under, and pull elbows toward your toes.",
+                "Hold maximum full-body tension for short 10-to-20-second bursts while breathing sharply.",
+                "Rest once tension fades — quality beats dragging out a sagging hold."
+            ),
+            parentExerciseId = "plank",
+            variationLabel = "RKC"
+        ),
+        exercise(
+            id = "plank_weighted",
+            name = "Plank (Weighted)",
+            group = MuscleGroup.CORE,
+            equipment = "Bodyweight",
+            pattern = MovementPattern.ANTI_EXTENSION,
+            primary = listOf(TargetMuscle.ABS),
+            secondary = listOf(TargetMuscle.OBLIQUES, TargetMuscle.GLUTES),
+            emphasis = "Plate load turns the plank into progressive bracing",
+            instructions = listOf(
+                "Set a weight plate securely across your mid-to-upper back (or wear a loaded vest).",
+                "Stack elbows directly under shoulders, lock quads and glutes, and brace hard.",
+                "Breathe calmly through your nose while holding a rigid straight line from head to heels.",
+                "End the set immediately if your lower back starts dipping under the added load."
+            ),
+            parentExerciseId = "plank",
+            variationLabel = "Weighted"
+        ),
+        exercise(
+            id = "hanging_knee_raise",
+            name = "Hanging Knee Raise",
+            group = MuscleGroup.CORE,
+            equipment = "Bodyweight",
+            pattern = MovementPattern.CORE_FLEXION,
+            primary = listOf(TargetMuscle.ABS),
+            secondary = listOf(TargetMuscle.OBLIQUES, TargetMuscle.FOREARMS),
+            emphasis = "Bent knees shorten the lever for strict pelvic curl",
+            instructions = listOf(
+                "Hang from a pull-up bar with shoulders gently active and knees bent lightly beneath you.",
+                "Drive your knees up toward your chest while curling your pelvis firmly upward.",
+                "Lower slowly back to a still hang without letting your torso swing forward.",
+                "Focus on rounding your lower back at the top rather than just lifting your thighs."
+            ),
+            parentExerciseId = "hanging_leg_raise",
+            variationLabel = "Knee Raise"
+        ),
+        exercise(
+            id = "hanging_leg_raise_twisting",
+            name = "Hanging Leg Raise (Twisting)",
+            group = MuscleGroup.CORE,
+            equipment = "Bodyweight",
+            pattern = MovementPattern.CORE_FLEXION,
+            primary = listOf(TargetMuscle.OBLIQUES, TargetMuscle.ABS),
+            secondary = listOf(TargetMuscle.FOREARMS),
+            emphasis = "Rotating hip tuck layers oblique work onto flexion",
+            instructions = listOf(
+                "Hang steadily from the bar with core braced and legs together directly below your hips.",
+                "Raise legs or knees while curling your pelvis upward and twisting toward one side.",
+                "Lower slowly under control back to center, then repeat smoothly to the opposite side.",
+                "Avoid rushing the twist with pendulum swing from your shoulders."
+            ),
+            parentExerciseId = "hanging_leg_raise",
+            variationLabel = "Twisting"
+        ),
+        exercise(
+            id = "cable_woodchop_high_to_low",
+            name = "Cable Woodchop (High-to-Low)",
+            group = MuscleGroup.CORE,
+            equipment = "Cable",
+            pattern = MovementPattern.ROTATION,
+            primary = listOf(TargetMuscle.OBLIQUES),
+            secondary = listOf(TargetMuscle.ABS, TargetMuscle.LATS, TargetMuscle.GLUTES),
+            emphasis = "Downward diagonal chop drives explosive oblique crunch",
+            instructions = listOf(
+                "Set a pulley above head height, stand sideways with feet wide, and hold with both hands.",
+                "Keep arms extended and chop diagonally down across your torso toward your far hip.",
+                "Pivot your back foot as your chest rotates cleanly, then return smoothly under control.",
+                "Drive the movement with your ribcage and hips instead of bending strictly at the elbows."
+            ),
+            parentExerciseId = "cable_woodchop",
+            variationLabel = "High-to-Low"
+        ),
+        exercise(
+            id = "cable_woodchop_low_to_high",
+            name = "Cable Woodchop (Low-to-High)",
+            group = MuscleGroup.CORE,
+            equipment = "Cable",
+            pattern = MovementPattern.ROTATION,
+            primary = listOf(TargetMuscle.OBLIQUES),
+            secondary = listOf(TargetMuscle.ABS, TargetMuscle.GLUTES),
+            emphasis = "Upward diagonal chop builds anti-gravity oblique drive",
+            instructions = listOf(
+                "Set the pulley near floor level, stand sideways, and grip the handle with extended arms.",
+                "Pivot your back foot and rotate diagonally upward across your torso past shoulder height.",
+                "Control the weight slowly back down to your starting hip without dropping posture.",
+                "Rotate through your trunk and hips smoothly instead of swinging strictly with your arms."
+            ),
+            parentExerciseId = "cable_woodchop",
+            variationLabel = "Low-to-High"
         )
         // endregion
     )
@@ -1251,7 +2463,9 @@ object StarterExercises {
         primary: List<TargetMuscle>,
         secondary: List<TargetMuscle> = emptyList(),
         emphasis: String,
-        instructions: List<String>
+        instructions: List<String>,
+        parentExerciseId: String? = null,
+        variationLabel: String? = null
     ) = Exercise(
         id = id,
         name = name,
@@ -1261,6 +2475,8 @@ object StarterExercises {
         primaryTargets = primary,
         secondaryTargets = secondary,
         emphasis = emphasis,
-        instructions = instructions
+        instructions = instructions,
+        parentExerciseId = parentExerciseId,
+        variationLabel = variationLabel
     )
 }

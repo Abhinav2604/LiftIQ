@@ -88,14 +88,27 @@ object BackupImportPlanner {
         // Any imported exercise with an ID outside the starter catalog is forced to isCustom = true.
         val starterIds = StarterExercises.all.mapTo(mutableSetOf()) { it.id }
         val remainingExercisesById = remainingExercises.associateBy { it.id }
-        val exercisesToUpsert = fileExercises.mapNotNull { fileExercise ->
+        val rawExercisesToUpsert = fileExercises.mapNotNull { fileExercise ->
             if (fileExercise.id in starterIds) {
                 null
             } else {
                 fileExercise.copy(isCustom = true)
             }
         }
-        val knownExerciseIds = remainingExercisesById.keys + exercisesToUpsert.map { it.id }
+        val knownExerciseIds = remainingExercisesById.keys + rawExercisesToUpsert.map { it.id }
+        val exercisesToUpsert = rawExercisesToUpsert.map { exercise ->
+            val parentId = exercise.parentExerciseId?.trim()?.ifEmpty { null }
+            val resolvedParentId = if (parentId != null && parentId in knownExerciseIds && parentId != exercise.id) {
+                parentId
+            } else {
+                null
+            }
+            if (resolvedParentId != exercise.parentExerciseId) {
+                exercise.copy(parentExerciseId = resolvedParentId)
+            } else {
+                exercise
+            }
+        }
 
         val knownRoutineIds = remainingRoutines.map { it.id }.toSet() + fileRoutines.map { it.id }
         val routineIdsToClearItems = if (clearExisting) {
