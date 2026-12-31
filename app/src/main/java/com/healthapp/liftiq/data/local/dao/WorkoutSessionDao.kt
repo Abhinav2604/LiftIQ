@@ -12,6 +12,9 @@ interface WorkoutSessionDao {
     @Query("SELECT * FROM workout_sessions WHERE endedAtEpochMs IS NULL ORDER BY startedAtEpochMs DESC LIMIT 1")
     fun observeActiveSession(): Flow<WorkoutSessionEntity?>
 
+    @Query("SELECT * FROM workout_sessions WHERE endedAtEpochMs IS NOT NULL ORDER BY startedAtEpochMs DESC")
+    fun observeCompletedSessions(): Flow<List<WorkoutSessionEntity>>
+
     @Query("SELECT * FROM workout_sessions WHERE endedAtEpochMs IS NULL ORDER BY startedAtEpochMs DESC LIMIT 1")
     suspend fun getActiveSession(): WorkoutSessionEntity?
 

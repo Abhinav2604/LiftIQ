@@ -43,11 +43,19 @@ data class BackupRoutine(
 )
 
 @Serializable
+data class BackupRoutineSetTemplate(
+    @SerialName("weightKg") val weightKg: Double? = null,
+    @SerialName("reps") val reps: Int = 8
+)
+
+@Serializable
 data class BackupRoutineExercise(
     @SerialName("routineId") val routineId: String,
     @SerialName("position") val position: Int,
     @SerialName("exerciseId") val exerciseId: String,
-    @SerialName("targetSets") val targetSets: Int
+    @SerialName("targetSets") val targetSets: Int,
+    @SerialName("restSeconds") val restSeconds: Int = 90,
+    @SerialName("setTemplates") val setTemplates: List<BackupRoutineSetTemplate>? = null
 )
 
 @Serializable

@@ -26,10 +26,12 @@ import com.healthapp.liftiq.domain.model.RecoveryMetrics
 import com.healthapp.liftiq.domain.model.RecoverySource
 import com.healthapp.liftiq.domain.model.Routine
 import com.healthapp.liftiq.domain.model.RoutineExercise
+import com.healthapp.liftiq.domain.model.RoutineSetTemplate
 import com.healthapp.liftiq.domain.model.TargetMuscle
 import com.healthapp.liftiq.domain.model.WorkoutSession
 import com.healthapp.liftiq.domain.model.WorkoutSet
 import com.healthapp.liftiq.domain.usecase.WorkoutRecommendationEngine
+import com.healthapp.liftiq.ui.theme.LiftIqPalette
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -78,7 +80,7 @@ class LiftIqViewModelTest {
         )
     ) : WorkoutRepository {
         private val exercisesFlow = MutableStateFlow(initialExercises)
-        private val activeSessionFlow = MutableStateFlow<WorkoutSession?>(null)
+        private val sessionsFlow = MutableStateFlow<List<WorkoutSession>>(emptyList())
         private val setsFlow = MutableStateFlow<List<WorkoutSet>>(emptyList())
         private val routinesFlow = MutableStateFlow<List<Routine>>(emptyList())
         private var nextSetIndex = 1
@@ -87,9 +89,20 @@ class LiftIqViewModelTest {
         private var nextRoutineIndex = 1
 
         override fun observeExercises(): Flow<List<Exercise>> = exercisesFlow
-        override fun observeActiveSession(): Flow<WorkoutSession?> = activeSessionFlow
+        override fun observeActiveSession(): Flow<WorkoutSession?> =
+            sessionsFlow.map { list -> list.lastOrNull { it.endedAtEpochMs == null } }
+
+        override fun observeCompletedSessions(): Flow<List<WorkoutSession>> =
+            sessionsFlow.map { list ->
+                list.filter { it.endedAtEpochMs != null }
+                    .sortedByDescending { it.startedAtEpochMs }
+            }
+
         override fun observeSetsForSession(sessionId: String): Flow<List<WorkoutSet>> =
             setsFlow.map { list -> list.filter { it.sessionId == sessionId } }
+
+        override fun observeAllSets(): Flow<List<WorkoutSet>> =
+            setsFlow.map { list -> list.sortedBy { it.performedAtEpochMs } }
 
         override fun observeRecentSets(limit: Int): Flow<List<WorkoutSet>> =
             setsFlow.map { list -> list.sortedByDescending { it.performedAtEpochMs }.take(limit) }
@@ -159,24 +172,29 @@ class LiftIqViewModelTest {
                 endedAtEpochMs = null,
                 routineId = routineId
             )
-            activeSessionFlow.value = session
+            sessionsFlow.value = sessionsFlow.value + session
             return session
         }
 
         override suspend fun finishSession(sessionId: String, nowEpochMs: Long): WorkoutSession? {
-            val active = activeSessionFlow.value ?: return null
-            if (active.id != sessionId) return null
+            val active = sessionsFlow.value.firstOrNull { it.id == sessionId && it.endedAtEpochMs == null }
+                ?: return null
             val finished = active.copy(endedAtEpochMs = nowEpochMs)
-            activeSessionFlow.value = null
+            sessionsFlow.value = sessionsFlow.value.map { if (it.id == sessionId) finished else it }
             return finished
         }
 
         var discardCalls = 0
         override suspend fun discardActiveSession() {
             discardCalls += 1
-            val active = activeSessionFlow.value ?: return
+            val active = sessionsFlow.value.lastOrNull { it.endedAtEpochMs == null } ?: return
             setsFlow.value = setsFlow.value.filterNot { it.sessionId == active.id }
-            activeSessionFlow.value = null
+            sessionsFlow.value = sessionsFlow.value.filterNot { it.id == active.id }
+        }
+
+        override suspend fun deleteSession(sessionId: String) {
+            setsFlow.value = setsFlow.value.filterNot { it.sessionId == sessionId }
+            sessionsFlow.value = sessionsFlow.value.filterNot { it.id == sessionId }
         }
 
         override suspend fun logSet(
@@ -188,7 +206,7 @@ class LiftIqViewModelTest {
             performedAtEpochMs: Long
         ): WorkoutSet {
             val resolvedSession = sessionId
-                ?: activeSessionFlow.value?.id
+                ?: sessionsFlow.value.lastOrNull { it.endedAtEpochMs == null }?.id
                 ?: startSession(nowEpochMs = performedAtEpochMs).id
             val created = WorkoutSet(
                 id = "set_${nextSetIndex++}",
@@ -201,6 +219,12 @@ class LiftIqViewModelTest {
             )
             setsFlow.value = setsFlow.value + created
             return created
+        }
+
+        override suspend fun updateSet(setId: String, weightKg: Double, reps: Int, rpe: Double) {
+            setsFlow.value = setsFlow.value.map { set ->
+                if (set.id == setId) set.copy(weightKg = weightKg, reps = reps, rpe = rpe) else set
+            }
         }
 
         override suspend fun deleteSet(setId: String) {
@@ -1069,6 +1093,260 @@ class LiftIqViewModelTest {
 
         assertEquals(100, viewModel.uiState.value.recentSets.size)
         assertEquals(105, viewModel.uiState.value.loggedSetCount("bench"))
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun finishRoutineSession_autoUpdatesLoggedExerciseTemplatesTargetSetsAndRest_whilePreservingUnlogged() =
+        runTest(testDispatcher) {
+            val workoutRepo = FakeWorkoutRepository(initialExercises = StarterExercises.all)
+            val (viewModel, _, _) = createViewModel(this, workoutRepository = workoutRepo)
+            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.uiState.collect {}
+            }
+
+            runCurrent()
+            val benchTemplate = listOf(RoutineSetTemplate(weightKg = 75.0, reps = 10))
+            val squatTemplate = listOf(RoutineSetTemplate(weightKg = 110.0, reps = 5))
+            viewModel.saveRoutine(
+                routineId = null,
+                name = "Full Body",
+                items = listOf(
+                    RoutineExercise(
+                        exerciseId = "barbell_bench_press",
+                        targetSets = 3,
+                        restSeconds = 90,
+                        setTemplates = benchTemplate
+                    ),
+                    RoutineExercise(
+                        exerciseId = "barbell_squat",
+                        targetSets = 4,
+                        restSeconds = 150,
+                        setTemplates = squatTemplate
+                    )
+                )
+            )
+            runCurrent()
+
+            val savedRoutine = viewModel.uiState.value.routines.single()
+            viewModel.startRoutine(savedRoutine.id)
+            runCurrent()
+
+            viewModel.setExerciseRestSeconds("barbell_bench_press", 120)
+            runCurrent()
+
+            // Log 2 sets for bench with explicit timestamps so ordering is deterministic.
+            val activeSessionId = viewModel.uiState.value.activeSession!!.id
+            workoutRepo.logSet(
+                exerciseId = "barbell_bench_press",
+                weightKg = 82.5,
+                reps = 8,
+                rpe = 8.0,
+                sessionId = activeSessionId,
+                performedAtEpochMs = 1_000L
+            )
+            workoutRepo.logSet(
+                exerciseId = "barbell_bench_press",
+                weightKg = 85.0,
+                reps = 6,
+                rpe = 9.0,
+                sessionId = activeSessionId,
+                performedAtEpochMs = 2_000L
+            )
+            runCurrent()
+
+            viewModel.finishSession()
+            runCurrent()
+
+            val updatedRoutine = viewModel.uiState.value.routines.single()
+            val updatedBench = updatedRoutine.exercises[0]
+            val preservedSquat = updatedRoutine.exercises[1]
+
+            assertEquals("barbell_bench_press", updatedBench.exerciseId)
+            assertEquals(2, updatedBench.targetSets)
+            assertEquals(120, updatedBench.restSeconds)
+            assertEquals(
+                listOf(
+                    RoutineSetTemplate(weightKg = 82.5, reps = 8),
+                    RoutineSetTemplate(weightKg = 85.0, reps = 6)
+                ),
+                updatedBench.setTemplates
+            )
+
+            assertEquals("barbell_squat", preservedSquat.exerciseId)
+            assertEquals(4, preservedSquat.targetSets)
+            assertEquals(150, preservedSquat.restSeconds)
+            assertEquals(squatTemplate, preservedSquat.setTemplates)
+            assertTrue(
+                viewModel.uiState.value.snackbarMessage?.contains("Routine weights updated.") == true
+            )
+
+            collectJob.cancel()
+        }
+
+    @Test
+    fun lastSessionSetsByExercise_returnsMostRecentCompletedSessionSetsAndIgnoresActiveSession() =
+        runTest(testDispatcher) {
+            val workoutRepo = FakeWorkoutRepository()
+            val (viewModel, _, _) = createViewModel(this, workoutRepository = workoutRepo)
+            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.uiState.collect {}
+            }
+
+            runCurrent()
+            val s1 = workoutRepo.startSession(title = "Old Session", nowEpochMs = 1_000L)
+            workoutRepo.logSet("bench", weightKg = 70.0, reps = 10, rpe = 7.0, sessionId = s1.id, performedAtEpochMs = 1_100L)
+            workoutRepo.finishSession(s1.id, nowEpochMs = 1_500L)
+
+            val s2 = workoutRepo.startSession(title = "Latest Completed", nowEpochMs = 2_000L)
+            workoutRepo.logSet("bench", weightKg = 80.0, reps = 8, rpe = 8.0, sessionId = s2.id, performedAtEpochMs = 2_100L)
+            workoutRepo.logSet("bench", weightKg = 82.5, reps = 7, rpe = 8.5, sessionId = s2.id, performedAtEpochMs = 2_200L)
+            workoutRepo.finishSession(s2.id, nowEpochMs = 2_500L)
+
+            val s3 = workoutRepo.startSession(title = "Active Session", nowEpochMs = 3_000L)
+            workoutRepo.logSet("bench", weightKg = 90.0, reps = 5, rpe = 9.0, sessionId = s3.id, performedAtEpochMs = 3_100L)
+            runCurrent()
+
+            val lastBenchSets = viewModel.uiState.value.lastSessionSetsByExercise["bench"]
+            assertNotNull(lastBenchSets)
+            assertEquals(listOf(80.0, 82.5), lastBenchSets!!.map { it.weightKg })
+            assertTrue(lastBenchSets.all { it.sessionId == s2.id })
+
+            collectJob.cancel()
+        }
+
+    @Test
+    fun completedWorkouts_listsNewestFirstAndDeleteCompletedSessionRemovesIt() =
+        runTest(testDispatcher) {
+            val workoutRepo = FakeWorkoutRepository()
+            val (viewModel, _, _) = createViewModel(this, workoutRepository = workoutRepo)
+            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.uiState.collect {}
+            }
+
+            runCurrent()
+            val older = workoutRepo.startSession(title = "Older Lift", nowEpochMs = 1_000L)
+            workoutRepo.logSet("bench", weightKg = 60.0, reps = 10, rpe = 7.0, sessionId = older.id, performedAtEpochMs = 1_100L)
+            workoutRepo.finishSession(older.id, nowEpochMs = 2_000L)
+
+            val newer = workoutRepo.startSession(title = "Newer Lift", nowEpochMs = 5_000L)
+            workoutRepo.logSet("squat", weightKg = 100.0, reps = 5, rpe = 8.0, sessionId = newer.id, performedAtEpochMs = 5_100L)
+            workoutRepo.logSet("squat", weightKg = 105.0, reps = 5, rpe = 8.5, sessionId = newer.id, performedAtEpochMs = 5_200L)
+            workoutRepo.finishSession(newer.id, nowEpochMs = 6_000L)
+            runCurrent()
+
+            val completed = viewModel.uiState.value.completedWorkouts
+            assertEquals(listOf(newer.id, older.id), completed.map { it.session.id })
+            assertEquals(2, completed.first().totalSets)
+            assertEquals(1025.0, completed.first().totalVolumeKg, 0.001)
+
+            viewModel.deleteCompletedSession(older.id)
+            runCurrent()
+
+            assertEquals(listOf(newer.id), viewModel.uiState.value.completedWorkouts.map { it.session.id })
+            assertEquals("Workout deleted", viewModel.uiState.value.snackbarMessage)
+
+            collectJob.cancel()
+        }
+
+    @Test
+    fun activeWorkoutExercises_startAddAndRemoveManageIdsAndActiveSets() =
+        runTest(testDispatcher) {
+            val exercises = listOf(
+                Exercise(id = "bench", name = "Bench Press", muscleGroup = MuscleGroup.CHEST, equipment = "Barbell"),
+                Exercise(id = "squat", name = "Squat", muscleGroup = MuscleGroup.LEGS, equipment = "Barbell"),
+                Exercise(id = "row", name = "Barbell Row", muscleGroup = MuscleGroup.BACK, equipment = "Barbell")
+            )
+            val (viewModel, _, _) = createViewModel(this, initialExercises = exercises)
+            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.uiState.collect {}
+            }
+
+            runCurrent()
+            viewModel.startWorkoutWithExercises(
+                title = "Push & Pull",
+                exerciseIds = listOf("bench", "squat", "bench")
+            )
+            runCurrent()
+
+            assertEquals("Push & Pull", viewModel.uiState.value.activeSession?.title)
+            assertEquals(listOf("bench", "squat"), viewModel.uiState.value.activeWorkoutExerciseIds)
+            assertEquals("bench", viewModel.uiState.value.selectedExerciseId)
+            assertFalse(viewModel.uiState.value.isActiveWorkoutMinimized)
+
+            viewModel.addExerciseToActiveWorkout("row")
+            runCurrent()
+            assertEquals(listOf("bench", "squat", "row"), viewModel.uiState.value.activeWorkoutExerciseIds)
+            assertEquals("row", viewModel.uiState.value.selectedExerciseId)
+
+            viewModel.logSetForExercise("squat", weightKg = 100.0, reps = 5, rpe = 8.0)
+            runCurrent()
+            assertEquals(1, viewModel.uiState.value.sessionSets.count { it.exerciseId == "squat" })
+
+            viewModel.removeExerciseFromActiveWorkout("squat")
+            runCurrent()
+            assertEquals(listOf("bench", "row"), viewModel.uiState.value.activeWorkoutExerciseIds)
+            assertTrue(viewModel.uiState.value.sessionSets.none { it.exerciseId == "squat" })
+
+            viewModel.stopRestTimer()
+            collectJob.cancel()
+        }
+
+    @Test
+    fun logSetForExercise_andUpdateLoggedSet_persistChangesAndUseExerciseRestSeconds() =
+        runTest(testDispatcher) {
+            val (viewModel, _, _) = createViewModel(this)
+            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.uiState.collect {}
+            }
+
+            runCurrent()
+            viewModel.startWorkoutWithExercises(title = "Leg Focus", exerciseIds = listOf("bench", "squat"))
+            runCurrent()
+            viewModel.setExerciseRestSeconds("squat", 150)
+            runCurrent()
+
+            viewModel.logSetForExercise(exerciseId = "squat", weightKg = 120.0, reps = 5, rpe = 8.5)
+            runCurrent()
+
+            val logged = viewModel.uiState.value.sessionSets.single()
+            assertEquals("squat", logged.exerciseId)
+            assertEquals(120.0, logged.weightKg, 0.001)
+            assertEquals(5, logged.reps)
+            assertEquals(8.5, logged.rpe, 0.001)
+            assertEquals(150, viewModel.restTimerState.value.totalSeconds)
+            assertEquals("Barbell Squat", viewModel.restTimerState.value.exerciseName)
+
+            viewModel.updateLoggedSet(setId = logged.id, weightKg = 125.0, reps = 6, rpe = 9.0)
+            runCurrent()
+
+            val updated = viewModel.uiState.value.sessionSets.single()
+            assertEquals(125.0, updated.weightKg, 0.001)
+            assertEquals(6, updated.reps)
+            assertEquals(9.0, updated.rpe, 0.001)
+
+            viewModel.stopRestTimer()
+            collectJob.cancel()
+        }
+
+    @Test
+    fun setPalette_updatesSelectedPaletteInUiState() = runTest(testDispatcher) {
+        val (viewModel, _, _) = createViewModel(this)
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+
+        runCurrent()
+        assertEquals(LiftIqPalette.VOLT_LIME, viewModel.uiState.value.selectedPalette)
+
+        viewModel.setPalette(LiftIqPalette.HEVY_COBALT)
+        runCurrent()
+        assertEquals(LiftIqPalette.HEVY_COBALT, viewModel.uiState.value.selectedPalette)
+
+        viewModel.setPalette(LiftIqPalette.PULSE_VIOLET)
+        runCurrent()
+        assertEquals(LiftIqPalette.PULSE_VIOLET, viewModel.uiState.value.selectedPalette)
 
         collectJob.cancel()
     }

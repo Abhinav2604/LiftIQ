@@ -10,6 +10,8 @@ import com.healthapp.liftiq.data.health.DefaultRecoveryRepository
 import com.healthapp.liftiq.data.health.HealthDataSource
 import com.healthapp.liftiq.data.health.RecoveryRepository
 import com.healthapp.liftiq.data.local.LiftIqDatabase
+import com.healthapp.liftiq.data.preferences.SharedPreferencesThemeStore
+import com.healthapp.liftiq.data.preferences.ThemePreferenceStore
 import com.healthapp.liftiq.data.repository.RoomWorkoutRepository
 import com.healthapp.liftiq.data.repository.WorkoutRepository
 import com.healthapp.liftiq.data.timer.LiveUpdateRestTimerNotifier
@@ -51,6 +53,10 @@ class AppContainer(context: Context) {
             database = database,
             recoveryRepository = recoveryRepository
         )
+    }
+
+    val themePreferenceStore: ThemePreferenceStore by lazy {
+        SharedPreferencesThemeStore(appContext)
     }
 
     val recommendationEngine: WorkoutRecommendationEngine by lazy {

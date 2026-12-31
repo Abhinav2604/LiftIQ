@@ -6,6 +6,7 @@ import com.healthapp.liftiq.data.local.entity.RoutineExerciseEntity
 import com.healthapp.liftiq.data.local.entity.WorkoutSessionEntity
 import com.healthapp.liftiq.data.local.entity.WorkoutSetEntity
 import com.healthapp.liftiq.domain.catalog.StarterExercises
+import com.healthapp.liftiq.domain.model.RoutineSetTemplate
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -45,6 +46,9 @@ object BackupCodec {
     const val MAX_RPE = 10.0
     const val MIN_TARGET_SETS = 1
     const val MAX_TARGET_SETS = 50
+    const val MIN_REST_SECONDS = 15
+    const val MAX_REST_SECONDS = 600
+    const val MAX_ROUTINE_SET_TEMPLATES = 50
 
     const val MIN_RECOVERY_WEIGHT_KG = 20.0
     const val MAX_RECOVERY_WEIGHT_KG = 400.0
@@ -240,6 +244,25 @@ object BackupCodec {
             requireBackup(item.targetSets in MIN_TARGET_SETS..MAX_TARGET_SETS) {
                 "Routine target sets must be between $MIN_TARGET_SETS and $MAX_TARGET_SETS."
             }
+            requireBackup(item.restSeconds in MIN_REST_SECONDS..MAX_REST_SECONDS) {
+                "Routine rest seconds must be between $MIN_REST_SECONDS and $MAX_REST_SECONDS."
+            }
+            item.setTemplates?.let { templates ->
+                requireBackup(templates.size <= MAX_ROUTINE_SET_TEMPLATES) {
+                    "Routine set templates exceed allowed limit (max $MAX_ROUTINE_SET_TEMPLATES)."
+                }
+                templates.forEach { template ->
+                    validateOptionalRange(
+                        template.weightKg,
+                        MIN_WEIGHT_KG,
+                        MAX_WEIGHT_KG,
+                        "Routine set template weight"
+                    )
+                    requireBackup(template.reps in MIN_REPS..MAX_REPS) {
+                        "Routine set template reps must be between $MIN_REPS and $MAX_REPS."
+                    }
+                }
+            }
         }
 
         document.sessions.forEach { session ->
@@ -384,18 +407,29 @@ object BackupCodec {
         updatedAtEpochMs = updatedAtEpochMs
     )
 
-    fun RoutineExerciseEntity.toBackup(): BackupRoutineExercise = BackupRoutineExercise(
-        routineId = routineId,
-        position = position,
-        exerciseId = exerciseId,
-        targetSets = targetSets
-    )
+    fun RoutineExerciseEntity.toBackup(): BackupRoutineExercise {
+        val decodedTemplates = RoutineExerciseEntity.decodeSetTemplates(setTemplatesJson)
+        return BackupRoutineExercise(
+            routineId = routineId,
+            position = position,
+            exerciseId = exerciseId,
+            targetSets = targetSets,
+            restSeconds = restSeconds,
+            setTemplates = decodedTemplates
+                .takeIf { it.isNotEmpty() }
+                ?.map { BackupRoutineSetTemplate(weightKg = it.weightKg, reps = it.reps) }
+        )
+    }
 
     fun BackupRoutineExercise.toEntity(): RoutineExerciseEntity = RoutineExerciseEntity(
         routineId = routineId,
         position = position,
         exerciseId = exerciseId,
-        targetSets = targetSets
+        targetSets = targetSets,
+        restSeconds = restSeconds,
+        setTemplatesJson = setTemplates
+            ?.map { RoutineSetTemplate(weightKg = it.weightKg, reps = it.reps) }
+            ?.let { RoutineExerciseEntity.encodeSetTemplates(it) }
     )
 
     fun WorkoutSessionEntity.toBackup(): BackupSession = BackupSession(

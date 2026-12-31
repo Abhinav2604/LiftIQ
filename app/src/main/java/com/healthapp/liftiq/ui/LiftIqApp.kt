@@ -6,19 +6,26 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -32,6 +39,7 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -45,10 +53,11 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -58,8 +67,9 @@ import com.healthapp.liftiq.data.timer.RestTimerState
 import com.healthapp.liftiq.ui.components.ImportBackupModeDialog
 import com.healthapp.liftiq.ui.components.StatusPill
 import com.healthapp.liftiq.ui.components.formatDurationMmSs
-import com.healthapp.liftiq.ui.screens.ExercisesScreen
+import com.healthapp.liftiq.ui.components.formatWeightKg
 import com.healthapp.liftiq.ui.screens.HealthAiScreen
+import com.healthapp.liftiq.ui.screens.HistoryScreen
 import com.healthapp.liftiq.ui.screens.ProgressScreen
 import com.healthapp.liftiq.ui.screens.WorkoutScreen
 import com.healthapp.liftiq.ui.theme.LiftIqTheme
@@ -76,25 +86,25 @@ enum class LiftIqDestination(
     WORKOUT(
         route = "workout",
         label = "Workout",
-        subtitle = "Adaptive Progression",
+        subtitle = "Routines & Training",
         icon = Icons.Rounded.FitnessCenter
     ),
-    EXERCISES(
-        route = "exercises",
-        label = "Exercises",
-        subtitle = "Movement Library",
-        icon = Icons.AutoMirrored.Rounded.List
+    HISTORY(
+        route = "history",
+        label = "History",
+        subtitle = "Completed Workouts",
+        icon = Icons.Rounded.History
     ),
     PROGRESS(
         route = "progress",
         label = "Progress",
-        subtitle = "e1RM & Weekly Volume",
+        subtitle = "Volume & Muscle Breakdown",
         icon = Icons.AutoMirrored.Rounded.ShowChart
     ),
     HEALTH_AI(
         route = "health_ai",
         label = "Health & AI",
-        subtitle = "Recovery, Gemini Nano & Live Updates",
+        subtitle = "Recovery, Gemini Nano & Themes",
         icon = Icons.Rounded.AutoAwesome
     )
 }
@@ -105,14 +115,22 @@ fun LiftIqApp(
     viewModel: LiftIqViewModel,
     onOpenPrivacyPolicy: () -> Unit = {}
 ) {
-    LiftIqTheme {
-        val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LiftIqTheme(palette = uiState.selectedPalette) {
         val snackbarHostState = remember { SnackbarHostState() }
         val saveableStateHolder = rememberSaveableStateHolder()
         var currentDestination by rememberSaveable { mutableStateOf(LiftIqDestination.WORKOUT) }
+        val isFullScreenActiveWorkout =
+            currentDestination == LiftIqDestination.WORKOUT &&
+                uiState.activeSession != null &&
+                !uiState.isActiveWorkoutMinimized
 
         BackHandler(enabled = currentDestination != LiftIqDestination.WORKOUT) {
             currentDestination = LiftIqDestination.WORKOUT
+        }
+        BackHandler(enabled = isFullScreenActiveWorkout) {
+            viewModel.setActiveWorkoutMinimized(true)
         }
 
         val healthPermissionLauncher = rememberLauncherForActivityResult(
@@ -161,51 +179,53 @@ fun LiftIqApp(
         }
 
         Scaffold(
-            containerColor = Color.Black,
+            containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                Column {
-                    TopAppBar(
-                        title = {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = "LiftIQ",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                MaterialTheme.readinessColors.accentFor(
-                                                    uiState.recommendation.readinessState
+                if (!isFullScreenActiveWorkout) {
+                    Column {
+                        TopAppBar(
+                            title = {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "LiftIQ",
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    MaterialTheme.readinessColors.accentFor(
+                                                        uiState.recommendation.readinessState
+                                                    )
                                                 )
-                                            )
+                                        )
+                                    }
+                                    Text(
+                                        text = currentDestination.subtitle.uppercase(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Text(
-                                    text = currentDestination.subtitle.uppercase(),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            actions = {
+                                TopBarRestTimerPill(
+                                    restTimerState = viewModel.restTimerState,
+                                    visible = currentDestination != LiftIqDestination.WORKOUT
                                 )
-                            }
-                        },
-                        actions = {
-                            TopBarRestTimerPill(
-                                restTimerState = viewModel.restTimerState,
-                                visible = currentDestination != LiftIqDestination.WORKOUT
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = MaterialTheme.colorScheme.background,
+                                titleContentColor = MaterialTheme.colorScheme.onSurface
                             )
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = Color.Black,
-                            titleContentColor = MaterialTheme.colorScheme.onSurface
                         )
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
                 }
             },
             snackbarHost = {
@@ -219,31 +239,44 @@ fun LiftIqApp(
                 }
             },
             bottomBar = {
-                Column {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    NavigationBar(
-                        containerColor = Color.Black,
-                        tonalElevation = 0.dp
-                    ) {
-                        LiftIqDestination.entries.forEach { destination ->
-                            NavigationBarItem(
-                                selected = currentDestination == destination,
-                                onClick = { currentDestination = destination },
-                                icon = {
-                                    Icon(
-                                        imageVector = destination.icon,
-                                        contentDescription = destination.label
-                                    )
-                                },
-                                label = { Text(destination.label) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    indicatorColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                if (!isFullScreenActiveWorkout) {
+                    Column {
+                        uiState.activeSession?.let { activeSession ->
+                            MinimizedActiveWorkoutBar(
+                                sessionTitle = activeSession.title,
+                                setCount = uiState.sessionSets.size,
+                                totalVolumeKg = uiState.sessionSets.sumOf { it.weightKg * it.reps },
+                                onResume = {
+                                    currentDestination = LiftIqDestination.WORKOUT
+                                    viewModel.setActiveWorkoutMinimized(false)
+                                }
                             )
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.background,
+                            tonalElevation = 0.dp
+                        ) {
+                            LiftIqDestination.entries.forEach { destination ->
+                                NavigationBarItem(
+                                    selected = currentDestination == destination,
+                                    onClick = { currentDestination = destination },
+                                    icon = {
+                                        Icon(
+                                            imageVector = destination.icon,
+                                            contentDescription = destination.label
+                                        )
+                                    },
+                                    label = { Text(destination.label) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                        indicatorColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                )
+                            }
                         }
                     }
                 }
@@ -260,7 +293,30 @@ fun LiftIqApp(
                             WorkoutScreen(
                                 uiState = uiState,
                                 restTimerState = viewModel.restTimerState,
-                                onSelectExercise = viewModel::selectExercise,
+                                onStartEmptySession = { viewModel.startSession() },
+                                onStartRoutine = viewModel::startRoutine,
+                                onStartWorkoutWithExercise = { ex ->
+                                    viewModel.startWorkoutWithExercises(
+                                        title = ex.name,
+                                        exerciseIds = listOf(ex.id)
+                                    )
+                                },
+                                onSaveRoutine = viewModel::saveRoutine,
+                                onDeleteRoutine = viewModel::deleteRoutine,
+                                onFinishSession = viewModel::finishSession,
+                                onDiscardSession = viewModel::discardActiveSession,
+                                onMinimizeActiveWorkout = { viewModel.setActiveWorkoutMinimized(true) },
+                                onAddExerciseToWorkout = viewModel::addExerciseToActiveWorkout,
+                                onRemoveExerciseFromWorkout = viewModel::removeExerciseFromActiveWorkout,
+                                onSetExerciseRestSeconds = viewModel::setExerciseRestSeconds,
+                                onLogSetForExercise = viewModel::logSetForExercise,
+                                onUpdateLoggedSet = viewModel::updateLoggedSet,
+                                onDeleteSet = viewModel::deleteSet,
+                                onAskCoachForExercise = viewModel::generateCoachingNoteForExercise,
+                                onAddRestSeconds = viewModel::addRestSeconds,
+                                onToggleRestPause = viewModel::toggleRestPause,
+                                onStopRestTimer = viewModel::stopRestTimer,
+                                onStartRestTimer = viewModel::startRestTimer,
                                 onCreateCustomExercise = { draft, onCreated ->
                                     viewModel.addCustomExercise(
                                         name = draft.name,
@@ -272,47 +328,36 @@ fun LiftIqApp(
                                         onCreated = onCreated
                                     )
                                 },
-                                onStartSession = { viewModel.startSession() },
-                                onStartRoutine = viewModel::startRoutine,
-                                onSaveRoutine = viewModel::saveRoutine,
-                                onDeleteRoutine = viewModel::deleteRoutine,
-                                onFinishSession = viewModel::finishSession,
-                                onDiscardSession = viewModel::discardActiveSession,
-                                onLogSet = viewModel::logSet,
-                                onDeleteSet = viewModel::deleteSet,
-                                onAskCoach = viewModel::generateCoachingNote,
-                                onSelectDefaultRest = viewModel::setDefaultRestSeconds,
-                                onStartRestTimer = viewModel::startRestTimer,
-                                onAddRestSeconds = viewModel::addRestSeconds,
-                                onToggleRestPause = viewModel::toggleRestPause,
-                                onStopRestTimer = viewModel::stopRestTimer
+                                onOpenHealthTab = {
+                                    currentDestination = LiftIqDestination.HEALTH_AI
+                                }
                             )
                         }
 
-                        LiftIqDestination.EXERCISES -> {
-                            ExercisesScreen(
+                        LiftIqDestination.HISTORY -> {
+                            HistoryScreen(
                                 uiState = uiState,
-                                onSelectExerciseAndTrain = { exerciseId ->
-                                    viewModel.selectExercise(exerciseId)
+                                onRepeatWorkout = { title, ids ->
+                                    viewModel.startWorkoutWithExercises(
+                                        title = title,
+                                        exerciseIds = ids
+                                    )
                                     currentDestination = LiftIqDestination.WORKOUT
                                 },
-                                onAddCustomExercise = { draft ->
-                                    viewModel.addCustomExercise(
-                                        name = draft.name,
-                                        muscleGroup = draft.muscleGroup,
-                                        equipment = draft.equipment,
-                                        movementPattern = draft.movementPattern,
-                                        primaryTargets = draft.primaryTargets,
-                                        instructions = draft.instructions
-                                    )
-                                }
+                                onDeleteSession = viewModel::deleteCompletedSession
                             )
                         }
 
                         LiftIqDestination.PROGRESS -> {
                             ProgressScreen(
                                 uiState = uiState,
-                                onSelectExercise = viewModel::selectExercise
+                                onStartWorkoutWithExercise = { ex ->
+                                    viewModel.startWorkoutWithExercises(
+                                        title = ex.name,
+                                        exerciseIds = listOf(ex.id)
+                                    )
+                                    currentDestination = LiftIqDestination.WORKOUT
+                                }
                             )
                         }
 
@@ -324,6 +369,7 @@ fun LiftIqApp(
                                 },
                                 onSyncHealthConnect = { viewModel.syncHealthConnect(force = true) },
                                 onOpenPrivacyPolicy = onOpenPrivacyPolicy,
+                                onSelectPalette = viewModel::setPalette,
                                 onApplyManualRecovery = viewModel::applyManualRecovery,
                                 onClearManualRecovery = viewModel::clearManualRecovery,
                                 onCheckCoachStatus = viewModel::checkCoachStatus,
@@ -362,6 +408,97 @@ fun LiftIqApp(
                 },
                 onDismiss = viewModel::cancelImport
             )
+        }
+    }
+}
+
+@Composable
+private fun MinimizedActiveWorkoutBar(
+    sessionTitle: String,
+    setCount: Int,
+    totalVolumeKg: Double,
+    onResume: () -> Unit
+) {
+    val pulseTransition = rememberInfiniteTransition(label = "ActiveWorkoutDotPulse")
+    val dotAlpha by pulseTransition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ActiveWorkoutDotAlpha"
+    )
+    val totalVol = formatWeightKg(totalVolumeKg)
+
+    Column {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Surface(
+            onClick = onResume,
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 0.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .alpha(dotAlpha)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = sessionTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "$setCount sets · $totalVol kg",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Surface(
+                    onClick = onResume,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Resume",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
         }
     }
 }

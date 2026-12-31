@@ -6,6 +6,7 @@ import com.healthapp.liftiq.data.local.entity.RoutineEntity
 import com.healthapp.liftiq.data.local.entity.RoutineExerciseEntity
 import com.healthapp.liftiq.data.local.entity.WorkoutSessionEntity
 import com.healthapp.liftiq.data.local.entity.WorkoutSetEntity
+import com.healthapp.liftiq.domain.model.RoutineSetTemplate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -446,6 +447,132 @@ class BackupCodecTest {
         assertThrowsBackupException("Backup contains too many exercises (max 500).") {
             BackupCodec.decode(BackupCodec.encode(tooManyExercisesDoc))
         }
+    }
+
+    @Test
+    fun roundTripPreservesRoutineExerciseRestSecondsAndSetTemplates() {
+        val templates = listOf(
+            RoutineSetTemplate(weightKg = null, reps = 10),
+            RoutineSetTemplate(weightKg = 80.5, reps = 8),
+            RoutineSetTemplate(weightKg = 0.0, reps = 12)
+        )
+        val snapshot = LocalDatabaseSnapshot(
+            exercises = emptyList(),
+            routines = listOf(
+                RoutineEntity(
+                    id = "routine_1",
+                    name = "Upper",
+                    createdAtEpochMs = 1_000L,
+                    updatedAtEpochMs = 2_000L
+                )
+            ),
+            routineExercises = listOf(
+                RoutineExerciseEntity(
+                    routineId = "routine_1",
+                    position = 0,
+                    exerciseId = "bench_press",
+                    targetSets = 3,
+                    restSeconds = 135,
+                    setTemplatesJson = RoutineExerciseEntity.encodeSetTemplates(templates)
+                )
+            ),
+            sessions = emptyList(),
+            sets = emptyList()
+        )
+
+        val original = BackupCodec.buildDocument(
+            snapshot = snapshot,
+            recoveryOverride = null,
+            appVersionName = "1.0",
+            exportedAtEpochMs = 5_000L
+        )
+        val decoded = BackupCodec.decode(BackupCodec.encode(original))
+
+        assertEquals(1, decoded.routineExercises.size)
+        val decodedItem = decoded.routineExercises.single()
+        assertEquals(135, decodedItem.restSeconds)
+        assertEquals(
+            listOf(
+                BackupRoutineSetTemplate(weightKg = null, reps = 10),
+                BackupRoutineSetTemplate(weightKg = 80.5, reps = 8),
+                BackupRoutineSetTemplate(weightKg = 0.0, reps = 12)
+            ),
+            decodedItem.setTemplates
+        )
+        assertEquals(snapshot.routineExercises, decoded.routineExercises.map { it.toEntity() })
+    }
+
+    @Test
+    fun decodeV1BackupOmittingRestSecondsAndSetTemplatesDefaultsGracefully() {
+        val v1Json = """
+            {
+              "format": "liftiq-backup",
+              "schemaVersion": 1,
+              "routines": [
+                {"id": "r1", "name": "Legacy Push", "createdAtEpochMs": 100, "updatedAtEpochMs": 200}
+              ],
+              "routineExercises": [
+                {"routineId": "r1", "position": 0, "exerciseId": "bench_press", "targetSets": 4}
+              ]
+            }
+        """.trimIndent()
+
+        val decoded = BackupCodec.decode(v1Json)
+        val item = decoded.routineExercises.single()
+        assertEquals(90, item.restSeconds)
+        assertNull(item.setTemplates)
+
+        val entity = item.toEntity()
+        assertEquals(90, entity.restSeconds)
+        assertNull(entity.setTemplatesJson)
+        assertEquals(emptyList<RoutineSetTemplate>(), RoutineExerciseEntity.decodeSetTemplates(entity.setTemplatesJson))
+    }
+
+    @Test
+    fun decodeRejectsOutOfRangeRestSecondsAndInvalidSetTemplates() {
+        val invalidDocs = listOf(
+            // restSeconds < 15
+            """{"format":"liftiq-backup","schemaVersion":1,"routineExercises":[{"routineId":"r1","position":0,"exerciseId":"bench_press","targetSets":3,"restSeconds":14}]}""",
+            // restSeconds > 600
+            """{"format":"liftiq-backup","schemaVersion":1,"routineExercises":[{"routineId":"r1","position":0,"exerciseId":"bench_press","targetSets":3,"restSeconds":601}]}""",
+            // negative weight in setTemplates
+            """{"format":"liftiq-backup","schemaVersion":1,"routineExercises":[{"routineId":"r1","position":0,"exerciseId":"bench_press","targetSets":3,"restSeconds":90,"setTemplates":[{"weightKg":-2.5,"reps":8}]}]}""",
+            // 0 reps in setTemplates
+            """{"format":"liftiq-backup","schemaVersion":1,"routineExercises":[{"routineId":"r1","position":0,"exerciseId":"bench_press","targetSets":3,"restSeconds":90,"setTemplates":[{"weightKg":60.0,"reps":0}]}]}"""
+        )
+
+        invalidDocs.forEach { raw ->
+            try {
+                BackupCodec.decode(raw)
+                fail("Expected BackupException for invalid doc: $raw")
+            } catch (_: BackupException) {
+                // Expected.
+            }
+        }
+    }
+
+    @Test
+    fun encodeAndDecodeSetTemplatesHandleEmptyNullWeightAndMalformedTokens() {
+        assertNull(RoutineExerciseEntity.encodeSetTemplates(emptyList()))
+        assertEquals(emptyList<RoutineSetTemplate>(), RoutineExerciseEntity.decodeSetTemplates(null))
+        assertEquals(emptyList<RoutineSetTemplate>(), RoutineExerciseEntity.decodeSetTemplates("   "))
+
+        val templates = listOf(
+            RoutineSetTemplate(weightKg = null, reps = 12),
+            RoutineSetTemplate(weightKg = 62.5, reps = 8)
+        )
+        val encoded = RoutineExerciseEntity.encodeSetTemplates(templates)
+        assertEquals(":12|62.5:8", encoded)
+        assertEquals(templates, RoutineExerciseEntity.decodeSetTemplates(encoded))
+
+        val withMalformed = ":10|badtoken|80:abc|-5:8|80:8:9|NaN:8|Infinity:8||60.0:6"
+        assertEquals(
+            listOf(
+                RoutineSetTemplate(weightKg = null, reps = 10),
+                RoutineSetTemplate(weightKg = 60.0, reps = 6)
+            ),
+            RoutineExerciseEntity.decodeSetTemplates(withMalformed)
+        )
     }
 
     private fun assertThrowsBackupException(expectedMessage: String, block: () -> Unit) {

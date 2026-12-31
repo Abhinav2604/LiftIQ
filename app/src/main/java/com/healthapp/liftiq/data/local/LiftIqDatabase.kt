@@ -28,7 +28,7 @@ import com.healthapp.liftiq.domain.catalog.StarterExercises
         RoutineEntity::class,
         RoutineExerciseEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class LiftIqDatabase : RoomDatabase() {
@@ -81,6 +81,17 @@ abstract class LiftIqDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE routine_exercises ADD COLUMN restSeconds INTEGER NOT NULL DEFAULT 90"
+                )
+                db.execSQL(
+                    "ALTER TABLE routine_exercises ADD COLUMN setTemplatesJson TEXT"
+                )
+            }
+        }
+
         @Volatile
         private var instance: LiftIqDatabase? = null
 
@@ -92,7 +103,7 @@ abstract class LiftIqDatabase : RoomDatabase() {
         private fun buildDatabase(context: Context): LiftIqDatabase {
             val metaPrefs = context.getSharedPreferences(DB_META_PREFS, Context.MODE_PRIVATE)
             return Room.databaseBuilder(context, LiftIqDatabase::class.java, DATABASE_NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .addCallback(
                     object : Callback() {
                         // Seeds on first launch, when CATALOG_VERSION bumps, or if starter rows are missing.

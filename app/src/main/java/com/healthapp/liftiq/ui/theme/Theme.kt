@@ -3,7 +3,6 @@ package com.healthapp.liftiq.ui.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -72,45 +71,6 @@ val MaterialTheme.readinessColors: ReadinessColors
     @ReadOnlyComposable
     get() = LocalReadinessColors.current
 
-private val BlackColorScheme = darkColorScheme(
-    primary = VoltPrimary,
-    onPrimary = OnVoltPrimary,
-    primaryContainer = VoltContainer,
-    onPrimaryContainer = OnVoltContainer,
-    secondary = SecondarySilver,
-    onSecondary = OnSecondaryBlack,
-    secondaryContainer = SecondaryContainerBlack,
-    onSecondaryContainer = OnSecondaryContainerLight,
-    tertiary = TertiaryZinc,
-    onTertiary = OnTertiaryBlack,
-    tertiaryContainer = TertiaryContainerBlack,
-    onTertiaryContainer = OnTertiaryContainerLight,
-    error = ErrorRed,
-    onError = OnErrorBlack,
-    errorContainer = ErrorContainerBlack,
-    onErrorContainer = OnErrorContainerSoft,
-    background = TrueBlack,
-    onBackground = InkPrimary,
-    surface = TrueBlack,
-    onSurface = InkPrimary,
-    surfaceVariant = SurfaceContainerBlack,
-    onSurfaceVariant = InkMuted,
-    surfaceDim = TrueBlack,
-    surfaceBright = SurfaceContainerHighestBlack,
-    surfaceContainerLowest = TrueBlack,
-    surfaceContainerLow = SurfaceContainerLowBlack,
-    surfaceContainer = SurfaceContainerBlack,
-    surfaceContainerHigh = SurfaceContainerHighBlack,
-    surfaceContainerHighest = SurfaceContainerHighestBlack,
-    outline = BorderStrong,
-    outlineVariant = BorderHairline,
-    inverseSurface = InverseSurfaceLight,
-    inverseOnSurface = InverseOnSurfaceBlack,
-    inversePrimary = InversePrimaryOlive,
-    surfaceTint = TrueBlack,
-    scrim = TrueBlack
-)
-
 private val LiftIqShapes = Shapes(
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(18.dp),
@@ -120,11 +80,12 @@ private val LiftIqShapes = Shapes(
 
 @Composable
 fun LiftIqTheme(
+    palette: LiftIqPalette = LiftIqPalette.VOLT_LIME,
     content: @Composable () -> Unit
 ) {
     CompositionLocalProvider(LocalReadinessColors provides BlackReadinessColors) {
         MaterialTheme(
-            colorScheme = BlackColorScheme,
+            colorScheme = palette.toColorScheme(),
             typography = LiftIqTypography,
             shapes = LiftIqShapes,
             content = content

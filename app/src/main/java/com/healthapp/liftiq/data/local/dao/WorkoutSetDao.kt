@@ -27,6 +27,9 @@ interface WorkoutSetDao {
     @Query("SELECT * FROM workout_sets WHERE sessionId = :sessionId ORDER BY performedAtEpochMs ASC")
     fun observeForSession(sessionId: String): Flow<List<WorkoutSetEntity>>
 
+    @Query("SELECT * FROM workout_sets ORDER BY performedAtEpochMs ASC")
+    fun observeAllSets(): Flow<List<WorkoutSetEntity>>
+
     @Query("SELECT * FROM workout_sets ORDER BY performedAtEpochMs DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<WorkoutSetEntity>>
 
@@ -64,6 +67,9 @@ interface WorkoutSetDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(set: WorkoutSetEntity)
+
+    @Query("UPDATE workout_sets SET weightKg = :weightKg, reps = :reps, rpe = :rpe WHERE id = :setId")
+    suspend fun updateSet(setId: String, weightKg: Double, reps: Int, rpe: Double)
 
     @Query("DELETE FROM workout_sets WHERE id = :setId")
     suspend fun deleteById(setId: String)

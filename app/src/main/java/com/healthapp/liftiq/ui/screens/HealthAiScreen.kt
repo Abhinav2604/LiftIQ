@@ -2,7 +2,9 @@ package com.healthapp.liftiq.ui.screens
 
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -49,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -67,6 +70,7 @@ import com.healthapp.liftiq.ui.components.StatusPill
 import com.healthapp.liftiq.ui.components.formatBytesMb
 import com.healthapp.liftiq.ui.components.formatOneDecimal
 import com.healthapp.liftiq.ui.components.formatWeightKg
+import com.healthapp.liftiq.ui.theme.LiftIqPalette
 import com.healthapp.liftiq.ui.theme.LiftIqTheme
 import com.healthapp.liftiq.ui.theme.readinessColors
 import com.healthapp.liftiq.ui.viewmodel.CoachUiState
@@ -87,6 +91,7 @@ fun HealthAiScreen(
     onExportData: () -> Unit,
     onImportData: () -> Unit,
     onOpenPrivacyPolicy: () -> Unit = {},
+    onSelectPalette: (LiftIqPalette) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -119,6 +124,13 @@ fun HealthAiScreen(
                 onCheckCoachStatus = onCheckCoachStatus,
                 onDownloadCoachModel = onDownloadCoachModel,
                 onGenerateCoachingNote = onGenerateCoachingNote
+            )
+        }
+
+        item(key = "color_palette_card") {
+            ColorPaletteCard(
+                selectedPalette = uiState.selectedPalette,
+                onSelectPalette = onSelectPalette
             )
         }
 
@@ -792,6 +804,86 @@ private fun LiveUpdatesCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Test 30s Live Timer")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColorPaletteCard(
+    selectedPalette: LiftIqPalette,
+    onSelectPalette: (LiftIqPalette) -> Unit
+) {
+    LiftCard {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SectionLabel(text = "App Color Palette")
+
+            Text(
+                text = "Choose your accent and dark surface tone.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LiftIqPalette.entries.forEach { palette ->
+                    val isSelected = palette == selectedPalette
+                    Surface(
+                        onClick = { onSelectPalette(palette) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainer
+                        },
+                        border = BorderStroke(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            }
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(palette.accentSwatch)
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = palette.displayName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = palette.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (isSelected) {
+                                StatusPill(
+                                    label = "Active",
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

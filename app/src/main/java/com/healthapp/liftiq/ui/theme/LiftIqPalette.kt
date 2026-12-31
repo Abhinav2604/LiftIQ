@@ -1,0 +1,226 @@
+package com.healthapp.liftiq.ui.theme
+
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.ui.graphics.Color
+
+enum class LiftIqPalette(
+    val id: String,
+    val displayName: String,
+    val subtitle: String,
+    val accentSwatch: Color
+) {
+    VOLT_LIME("volt", "Volt Lime", "LiftIQ Signature", Color(0xFFD4FF3A)),
+    HEVY_COBALT("cobalt", "Hevy Cobalt", "Clean Blue", Color(0xFF2596FF)),
+    MINT_KINETIC("mint", "Mint Kinetic", "Calm Performance", Color(0xFF2EE59D)),
+    EMBER_CORAL("coral", "Ember Coral", "High Energy", Color(0xFFFF643B)),
+    PULSE_VIOLET("violet", "Pulse Violet", "Midnight Studio", Color(0xFFA78BFA));
+
+    companion object {
+        fun fromId(id: String?): LiftIqPalette =
+            entries.firstOrNull { it.id == id } ?: VOLT_LIME
+    }
+}
+
+private val VoltLimeColorScheme = darkColorScheme(
+    primary = VoltPrimary,
+    onPrimary = OnVoltPrimary,
+    primaryContainer = VoltContainer,
+    onPrimaryContainer = OnVoltContainer,
+    secondary = SecondarySilver,
+    onSecondary = OnSecondaryBlack,
+    secondaryContainer = SecondaryContainerBlack,
+    onSecondaryContainer = OnSecondaryContainerLight,
+    tertiary = TertiaryZinc,
+    onTertiary = OnTertiaryBlack,
+    tertiaryContainer = TertiaryContainerBlack,
+    onTertiaryContainer = OnTertiaryContainerLight,
+    error = ErrorRed,
+    onError = OnErrorBlack,
+    errorContainer = ErrorContainerBlack,
+    onErrorContainer = OnErrorContainerSoft,
+    background = TrueBlack,
+    onBackground = InkPrimary,
+    surface = TrueBlack,
+    onSurface = InkPrimary,
+    surfaceVariant = SurfaceContainerBlack,
+    onSurfaceVariant = InkMuted,
+    surfaceDim = TrueBlack,
+    surfaceBright = SurfaceContainerHighestBlack,
+    surfaceContainerLowest = TrueBlack,
+    surfaceContainerLow = SurfaceContainerLowBlack,
+    surfaceContainer = SurfaceContainerBlack,
+    surfaceContainerHigh = SurfaceContainerHighBlack,
+    surfaceContainerHighest = SurfaceContainerHighestBlack,
+    outline = BorderStrong,
+    outlineVariant = BorderHairline,
+    inverseSurface = InverseSurfaceLight,
+    inverseOnSurface = InverseOnSurfaceBlack,
+    inversePrimary = InversePrimaryOlive,
+    surfaceTint = TrueBlack,
+    scrim = TrueBlack
+)
+
+private val HevyCobaltColorScheme = darkColorScheme(
+    primary = Color(0xFF2596FF),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFF0E233A),
+    onPrimaryContainer = Color(0xFFB8DEFF),
+    secondary = Color(0xFFE2E8F0),
+    onSecondary = Color(0xFF080A0D),
+    secondaryContainer = Color(0xFF1B2029),
+    onSecondaryContainer = Color(0xFFF3F6FA),
+    tertiary = Color(0xFF7DD3FC),
+    onTertiary = Color(0xFF080A0D),
+    tertiaryContainer = Color(0xFF13161C),
+    onTertiaryContainer = Color(0xFFD6EEFF),
+    error = ErrorRed,
+    onError = OnErrorBlack,
+    errorContainer = ErrorContainerBlack,
+    onErrorContainer = OnErrorContainerSoft,
+    background = Color(0xFF080A0D),
+    onBackground = Color(0xFFF3F6FA),
+    surface = Color(0xFF080A0D),
+    onSurface = Color(0xFFF3F6FA),
+    surfaceVariant = Color(0xFF13161C),
+    onSurfaceVariant = Color(0xFF8B95A5),
+    surfaceDim = Color(0xFF080A0D),
+    surfaceBright = Color(0xFF252C38),
+    surfaceContainerLowest = Color(0xFF080A0D),
+    surfaceContainerLow = Color(0xFF0E1116),
+    surfaceContainer = Color(0xFF13161C),
+    surfaceContainerHigh = Color(0xFF1B2029),
+    surfaceContainerHighest = Color(0xFF252C38),
+    outline = Color(0xFF252C38),
+    outlineVariant = Color(0xFF1B2029),
+    inverseSurface = Color(0xFFF3F6FA),
+    inverseOnSurface = Color(0xFF080A0D),
+    inversePrimary = Color(0xFF005EB8),
+    surfaceTint = Color(0xFF080A0D),
+    scrim = TrueBlack
+)
+
+private val MintKineticColorScheme = darkColorScheme(
+    primary = Color(0xFF2EE59D),
+    onPrimary = Color(0xFF05150F),
+    primaryContainer = Color(0xFF0C291F),
+    onPrimaryContainer = Color(0xFFB9FBE0),
+    secondary = Color(0xFFDDF3EC),
+    onSecondary = Color(0xFF060B0A),
+    secondaryContainer = Color(0xFF172320),
+    onSecondaryContainer = Color(0xFFF1F7F5),
+    tertiary = Color(0xFF6EE7B7),
+    onTertiary = Color(0xFF05150F),
+    tertiaryContainer = Color(0xFF101816),
+    onTertiaryContainer = Color(0xFFD1FAE5),
+    error = ErrorRed,
+    onError = OnErrorBlack,
+    errorContainer = ErrorContainerBlack,
+    onErrorContainer = OnErrorContainerSoft,
+    background = Color(0xFF060B0A),
+    onBackground = Color(0xFFF1F7F5),
+    surface = Color(0xFF060B0A),
+    onSurface = Color(0xFFF1F7F5),
+    surfaceVariant = Color(0xFF101816),
+    onSurfaceVariant = Color(0xFF879D96),
+    surfaceDim = Color(0xFF060B0A),
+    surfaceBright = Color(0xFF21332E),
+    surfaceContainerLowest = Color(0xFF060B0A),
+    surfaceContainerLow = Color(0xFF0B1110),
+    surfaceContainer = Color(0xFF101816),
+    surfaceContainerHigh = Color(0xFF172320),
+    surfaceContainerHighest = Color(0xFF21332E),
+    outline = Color(0xFF21332E),
+    outlineVariant = Color(0xFF172320),
+    inverseSurface = Color(0xFFF1F7F5),
+    inverseOnSurface = Color(0xFF060B0A),
+    inversePrimary = Color(0xFF007A4D),
+    surfaceTint = Color(0xFF060B0A),
+    scrim = TrueBlack
+)
+
+private val EmberCoralColorScheme = darkColorScheme(
+    primary = Color(0xFFFF643B),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFF33150D),
+    onPrimaryContainer = Color(0xFFFFD1C4),
+    secondary = Color(0xFFF2E6E4),
+    onSecondary = Color(0xFF0A0808),
+    secondaryContainer = Color(0xFF211A1A),
+    onSecondaryContainer = Color(0xFFF8F4F3),
+    tertiary = Color(0xFFFF9A76),
+    onTertiary = Color(0xFF0A0808),
+    tertiaryContainer = Color(0xFF161212),
+    onTertiaryContainer = Color(0xFFFFE1D6),
+    error = ErrorRed,
+    onError = OnErrorBlack,
+    errorContainer = ErrorContainerBlack,
+    onErrorContainer = OnErrorContainerSoft,
+    background = Color(0xFF0A0808),
+    onBackground = Color(0xFFF8F4F3),
+    surface = Color(0xFF0A0808),
+    onSurface = Color(0xFFF8F4F3),
+    surfaceVariant = Color(0xFF161212),
+    onSurfaceVariant = Color(0xFFA38F8C),
+    surfaceDim = Color(0xFF0A0808),
+    surfaceBright = Color(0xFF302424),
+    surfaceContainerLowest = Color(0xFF0A0808),
+    surfaceContainerLow = Color(0xFF100D0D),
+    surfaceContainer = Color(0xFF161212),
+    surfaceContainerHigh = Color(0xFF211A1A),
+    surfaceContainerHighest = Color(0xFF302424),
+    outline = Color(0xFF302424),
+    outlineVariant = Color(0xFF211A1A),
+    inverseSurface = Color(0xFFF8F4F3),
+    inverseOnSurface = Color(0xFF0A0808),
+    inversePrimary = Color(0xFFB33212),
+    surfaceTint = Color(0xFF0A0808),
+    scrim = TrueBlack
+)
+
+private val PulseVioletColorScheme = darkColorScheme(
+    primary = Color(0xFFA78BFA),
+    onPrimary = Color(0xFF0E0A1D),
+    primaryContainer = Color(0xFF22193D),
+    onPrimaryContainer = Color(0xFFE2D9FF),
+    secondary = Color(0xFFEAE6F5),
+    onSecondary = Color(0xFF08070E),
+    secondaryContainer = Color(0xFF1C192A),
+    onSecondaryContainer = Color(0xFFF5F3FA),
+    tertiary = Color(0xFFC4B5FD),
+    onTertiary = Color(0xFF0E0A1D),
+    tertiaryContainer = Color(0xFF13111D),
+    onTertiaryContainer = Color(0xFFEDE9FE),
+    error = ErrorRed,
+    onError = OnErrorBlack,
+    errorContainer = ErrorContainerBlack,
+    onErrorContainer = OnErrorContainerSoft,
+    background = Color(0xFF08070E),
+    onBackground = Color(0xFFF5F3FA),
+    surface = Color(0xFF08070E),
+    onSurface = Color(0xFFF5F3FA),
+    surfaceVariant = Color(0xFF13111D),
+    onSurfaceVariant = Color(0xFF968FA8),
+    surfaceDim = Color(0xFF08070E),
+    surfaceBright = Color(0xFF2A253F),
+    surfaceContainerLowest = Color(0xFF08070E),
+    surfaceContainerLow = Color(0xFF0E0C15),
+    surfaceContainer = Color(0xFF13111D),
+    surfaceContainerHigh = Color(0xFF1C192A),
+    surfaceContainerHighest = Color(0xFF2A253F),
+    outline = Color(0xFF2A253F),
+    outlineVariant = Color(0xFF1C192A),
+    inverseSurface = Color(0xFFF5F3FA),
+    inverseOnSurface = Color(0xFF08070E),
+    inversePrimary = Color(0xFF5B3CC4),
+    surfaceTint = Color(0xFF08070E),
+    scrim = TrueBlack
+)
+
+fun LiftIqPalette.toColorScheme(): ColorScheme = when (this) {
+    LiftIqPalette.VOLT_LIME -> VoltLimeColorScheme
+    LiftIqPalette.HEVY_COBALT -> HevyCobaltColorScheme
+    LiftIqPalette.MINT_KINETIC -> MintKineticColorScheme
+    LiftIqPalette.EMBER_CORAL -> EmberCoralColorScheme
+    LiftIqPalette.PULSE_VIOLET -> PulseVioletColorScheme
+}

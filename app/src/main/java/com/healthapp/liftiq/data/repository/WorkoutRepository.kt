@@ -36,7 +36,9 @@ import java.util.UUID
 interface WorkoutRepository {
     fun observeExercises(): Flow<List<Exercise>>
     fun observeActiveSession(): Flow<WorkoutSession?>
+    fun observeCompletedSessions(): Flow<List<WorkoutSession>> = flowOf(emptyList())
     fun observeSetsForSession(sessionId: String): Flow<List<WorkoutSet>>
+    fun observeAllSets(): Flow<List<WorkoutSet>> = flowOf(emptyList())
     fun observeRecentSets(limit: Int = 30): Flow<List<WorkoutSet>>
     fun observeExerciseHistory(exerciseId: String): Flow<List<WorkoutSet>>
     fun observeExerciseSetCounts(): Flow<Map<String, Int>> = flowOf(emptyMap())
@@ -72,6 +74,8 @@ interface WorkoutRepository {
 
     suspend fun discardActiveSession() = Unit
 
+    suspend fun deleteSession(sessionId: String) = Unit
+
     suspend fun logSet(
         exerciseId: String,
         weightKg: Double,
@@ -80,6 +84,8 @@ interface WorkoutRepository {
         sessionId: String? = null,
         performedAtEpochMs: Long = System.currentTimeMillis()
     ): WorkoutSet
+
+    suspend fun updateSet(setId: String, weightKg: Double, reps: Int, rpe: Double) = Unit
 
     suspend fun deleteSet(setId: String)
 
@@ -111,8 +117,14 @@ class RoomWorkoutRepository(
     override fun observeActiveSession(): Flow<WorkoutSession?> =
         workoutSessionDao.observeActiveSession().map { it?.toDomain() }
 
+    override fun observeCompletedSessions(): Flow<List<WorkoutSession>> =
+        workoutSessionDao.observeCompletedSessions().map { entities -> entities.map { it.toDomain() } }
+
     override fun observeSetsForSession(sessionId: String): Flow<List<WorkoutSet>> =
         workoutSetDao.observeForSession(sessionId).map { entities -> entities.map { it.toDomain() } }
+
+    override fun observeAllSets(): Flow<List<WorkoutSet>> =
+        workoutSetDao.observeAllSets().map { entities -> entities.map { it.toDomain() } }
 
     override fun observeRecentSets(limit: Int): Flow<List<WorkoutSet>> =
         workoutSetDao.observeRecent(limit).map { entities -> entities.map { it.toDomain() } }
@@ -176,7 +188,14 @@ class RoomWorkoutRepository(
         routines.map { routine ->
             val routineItems = byRoutine[routine.id]
                 .orEmpty()
-                .map { RoutineExercise(exerciseId = it.exerciseId, targetSets = it.targetSets) }
+                .map {
+                    RoutineExercise(
+                        exerciseId = it.exerciseId,
+                        targetSets = it.targetSets,
+                        restSeconds = it.restSeconds,
+                        setTemplates = RoutineExerciseEntity.decodeSetTemplates(it.setTemplatesJson)
+                    )
+                }
             Routine(
                 id = routine.id,
                 name = routine.name,
@@ -256,6 +275,19 @@ class RoomWorkoutRepository(
         }
     }
 
+    override suspend fun deleteSession(sessionId: String) = withContext(ioDispatcher) {
+        sessionWriteMutex.withLock {
+            val deleteBlock: suspend () -> Unit = {
+                workoutSessionDao.deleteById(sessionId)
+            }
+            if (database != null) {
+                database.withTransaction { deleteBlock() }
+            } else {
+                deleteBlock()
+            }
+        }
+    }
+
     override suspend fun logSet(
         exerciseId: String,
         weightKg: Double,
@@ -300,6 +332,11 @@ class RoomWorkoutRepository(
         }
     }
 
+    override suspend fun updateSet(setId: String, weightKg: Double, reps: Int, rpe: Double) =
+        withContext(ioDispatcher) {
+            workoutSetDao.updateSet(setId = setId, weightKg = weightKg, reps = reps, rpe = rpe)
+        }
+
     override suspend fun deleteSet(setId: String) = withContext(ioDispatcher) {
         workoutSetDao.deleteById(setId)
     }
@@ -319,19 +356,32 @@ class RoomWorkoutRepository(
             createdAtEpochMs = existing?.createdAtEpochMs ?: nowEpochMs,
             updatedAtEpochMs = nowEpochMs
         )
-        val exerciseEntities = items.mapIndexed { index, item ->
+        val normalizedItems = items.map { item ->
+            val clamped = item.copy(
+                targetSets = item.targetSets.coerceIn(1, 15),
+                restSeconds = item.restSeconds.coerceIn(15, 600)
+            )
+            if (clamped.setTemplates.isNotEmpty()) {
+                clamped.copy(setTemplates = clamped.resolvedSetTemplates())
+            } else {
+                clamped
+            }
+        }
+        val exerciseEntities = normalizedItems.mapIndexed { index, item ->
             RoutineExerciseEntity(
                 routineId = resolvedId,
                 position = index,
                 exerciseId = item.exerciseId,
-                targetSets = item.targetSets.coerceIn(1, 10)
+                targetSets = item.targetSets,
+                restSeconds = item.restSeconds,
+                setTemplatesJson = RoutineExerciseEntity.encodeSetTemplates(item.setTemplates)
             )
         }
         routineDao.replaceRoutine(routineEntity, exerciseEntities)
         Routine(
             id = resolvedId,
             name = trimmedName,
-            exercises = items,
+            exercises = normalizedItems,
             updatedAtEpochMs = nowEpochMs
         )
     }

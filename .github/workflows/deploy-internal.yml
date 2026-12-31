@@ -15,13 +15,13 @@ on:
         required: false
         type: string
       release_status:
-        description: 'Play release status (use "draft" while app is in Play Console Draft state)'
+        description: 'Play release status ("completed" for no-touch rollout; "draft" only if app is still in Play Console Draft state)'
         required: true
-        default: 'draft'
+        default: 'completed'
         type: choice
         options:
-          - draft
           - completed
+          - draft
 
 permissions:
   contents: read
@@ -126,7 +126,7 @@ jobs:
           releaseFiles: app/build/outputs/bundle/release/app-release.aab
           mappingFile: app/build/outputs/mapping/release/mapping.txt
           track: internal
-          status: ${{ inputs.release_status || 'draft' }}
+          status: ${{ inputs.release_status || 'completed' }}
           releaseName: v${{ steps.version.outputs.name }} (${{ steps.version.outputs.code }})
 
       - name: Clean up signing files
