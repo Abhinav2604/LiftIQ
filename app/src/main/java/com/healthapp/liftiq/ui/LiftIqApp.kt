@@ -165,6 +165,7 @@ fun LiftIqApp(
             viewModel.refreshNotificationStatus()
             viewModel.syncHealthConnect(force = false)
             viewModel.refreshWeeklyVolumeWindow()
+            viewModel.checkCoachStatus(skipIfDownloading = true)
         }
 
         LaunchedEffect(uiState.snackbarMessage) {

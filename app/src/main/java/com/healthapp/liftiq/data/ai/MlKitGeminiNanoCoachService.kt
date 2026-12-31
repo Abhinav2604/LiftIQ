@@ -1,5 +1,6 @@
 package com.healthapp.liftiq.data.ai
 
+import android.util.Log
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.GenAiException
@@ -20,7 +21,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 
 class MlKitGeminiNanoCoachService(
-    private val modelProvider: () -> GenerativeModel = { Generation.getClient() }
+    private val modelProvider: () -> GenerativeModel = { Generation.getClient() },
+    private val logger: (String, Throwable?) -> Unit = ::logWarning
 ) : OnDeviceCoachService {
 
     @Volatile
@@ -31,7 +33,8 @@ class MlKitGeminiNanoCoachService(
         return synchronized(this) {
             client ?: try {
                 modelProvider().also { client = it }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                logger("Failed to initialize Gemini Nano client (${e::class.java.simpleName}).", e)
                 null
             }
         }
@@ -44,15 +47,23 @@ class MlKitGeminiNanoCoachService(
 
     private suspend fun checkStatusForModel(model: GenerativeModel): CoachModelStatus {
         return try {
-            when (model.checkStatus()) {
+            val rawStatus = model.checkStatus()
+            when (rawStatus) {
                 FeatureStatus.AVAILABLE -> CoachModelStatus.AVAILABLE
                 FeatureStatus.DOWNLOADABLE -> CoachModelStatus.DOWNLOADABLE
                 FeatureStatus.DOWNLOADING -> CoachModelStatus.DOWNLOADING
-                else -> CoachModelStatus.UNAVAILABLE
+                else -> {
+                    logger("Gemini Nano checkStatus returned status=$rawStatus.", null)
+                    CoachModelStatus.UNAVAILABLE
+                }
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: GenAiException) {
+            logger("Gemini Nano checkStatus failed (errorCode=${e.errorCode}).", e)
+            CoachModelStatus.UNAVAILABLE
+        } catch (e: Exception) {
+            logger("Gemini Nano checkStatus failed (${e::class.java.simpleName}).", e)
             CoachModelStatus.UNAVAILABLE
         }
     }
@@ -73,17 +84,26 @@ class MlKitGeminiNanoCoachService(
                         bytesDownloaded = status.totalBytesDownloaded
                     )
                     is DownloadStatus.DownloadCompleted -> CoachDownloadProgress.Completed
-                    is DownloadStatus.DownloadFailed -> CoachDownloadProgress.Failed(
-                        message = "Model download failed. Please try again later."
-                    )
+                    is DownloadStatus.DownloadFailed -> {
+                        logger("Gemini Nano model download failed (errorCode=${status.e.errorCode}).", status.e)
+                        CoachDownloadProgress.Failed(
+                            message = "Model download failed. Please try again later."
+                        )
+                    }
                 }
             }
             .catch { throwable ->
                 if (throwable is CancellationException) throw throwable
                 if (throwable is Error) throw throwable
                 val message = when (throwable) {
-                    is GenAiException -> "On-device model download failed. Please try again later."
-                    else -> "Failed to download on-device model. Please try again."
+                    is GenAiException -> {
+                        logger("Gemini Nano model download stream failed (errorCode=${throwable.errorCode}).", throwable)
+                        "On-device model download failed. Please try again later."
+                    }
+                    else -> {
+                        logger("Gemini Nano model download stream failed (${throwable::class.java.simpleName}).", throwable)
+                        "Failed to download on-device model. Please try again."
+                    }
                 }
                 emit(CoachDownloadProgress.Failed(message))
             }
@@ -150,14 +170,16 @@ class MlKitGeminiNanoCoachService(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: GenAiException) {
+        } catch (e: GenAiException) {
+            logger("Gemini Nano generateContent failed (errorCode=${e.errorCode}).", e)
             CoachResult(
                 text = fallbackText,
                 generatedOnDevice = false,
                 statusMessage = "Unable to generate an on-device coaching note right now.",
                 modelStatus = status
             )
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            logger("Gemini Nano generateContent failed (${e::class.java.simpleName}).", e)
             CoachResult(
                 text = fallbackText,
                 generatedOnDevice = false,
@@ -254,9 +276,18 @@ class MlKitGeminiNanoCoachService(
     }
 
     companion object {
+        private const val TAG = "LiftIqGeminiNano"
         private const val MAX_PROMPT_FIELD_LENGTH = 60
         private val WHITESPACE_REGEX = Regex("\\s+")
         private val URL_REGEX = Regex("https?://", RegexOption.IGNORE_CASE)
+
+        private fun logWarning(message: String, error: Throwable?) {
+            try {
+                Log.w(TAG, message, error)
+            } catch (_: RuntimeException) {
+                // Ignore when android.util.Log is unmocked in local JVM unit tests.
+            }
+        }
 
         internal fun sanitizePromptField(
             raw: String,

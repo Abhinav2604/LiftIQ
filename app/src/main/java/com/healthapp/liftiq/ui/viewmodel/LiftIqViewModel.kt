@@ -934,7 +934,8 @@ class LiftIqViewModel(
         showSnackbar("Manual override cleared.")
     }
 
-    fun checkCoachStatus() {
+    fun checkCoachStatus(skipIfDownloading: Boolean = false) {
+        if (skipIfDownloading && downloadJob?.isActive == true) return
         viewModelScope.launch {
             val status = onDeviceCoachService.checkStatus()
             localMetaState.update { state ->

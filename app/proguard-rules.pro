@@ -26,6 +26,14 @@
 -keep interface androidx.health.connect.client.records.Record
 
 # ML Kit GenAI Prompt (Gemini Nano) & Google Play Services
+-keep class * implements com.google.firebase.components.ComponentRegistrar {
+    <init>();
+    public java.util.List getComponents();
+}
+-keep class com.google.mlkit.common.** { *; }
+-keep class * implements com.google.android.datatransport.runtime.backends.BackendFactory {
+    <init>();
+}
 -keep class com.google.mlkit.genai.** { *; }
 -keep interface com.google.mlkit.genai.** { *; }
 -keepclassmembers class com.google.android.gms.** { *; }
